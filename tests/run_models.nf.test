@@ -1,0 +1,40 @@
+nextflow_process {
+
+    name "Test RUN_MODELS"
+    script "../modules/run_models.nf"
+    process "RUN_MODELS"
+
+    test("Run model inference on small dataset") {
+
+        when {
+
+            params {
+                results_dir = "results/validation"
+            }
+
+            process {
+                """
+                input[0] = [
+                    file("${projectDir}/tests/data/tiny-test-model"),
+                    file("${projectDir}/tests/data/test_hf_dataset"),
+                    "test_dataset",
+                    file("${projectDir}/tests/data/mini_groundtruth.txt")
+                ]
+                """
+            }
+        }
+
+        then {
+
+            assert process.success
+
+            assert process.out.results.size() == 1
+
+            def outdir = process.out.results[0][0]
+
+            assert outdir.name == "results_tiny-test-model_test_dataset"
+
+            assert outdir.list().size() > 0
+        }
+    }
+}

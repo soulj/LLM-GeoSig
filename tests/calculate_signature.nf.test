@@ -1,0 +1,31 @@
+nextflow_process {
+
+    name "Test Process CALCULATE_SIGNATURE"
+    script "../modules/calculate_signature.nf"
+    process "CALCULATE_SIGNATURE"
+
+    test("Should calculate signature and produce output files") {
+
+        when {
+            params {
+                results_dir = "tests/results"
+            }
+            process {
+                """
+                input[0] = [
+                    "GSE56882_mock_metadata",
+                    file("${projectDir}/tests/data/mock_metadata.txt"),
+                    file("${projectDir}/tests/data/mock_counts")
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.results.size() > 0 }
+            )
+        }
+    }
+}

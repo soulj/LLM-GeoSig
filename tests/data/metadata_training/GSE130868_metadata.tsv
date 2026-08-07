@@ -1,0 +1,8 @@
+# title: Total RNA-seq of siRNA-mediated SRSF1 knockdown
+# summary: To identify changes in splicing patterns following SRSF1 knockdown, RNA-sequencing was performed on breast cancer cells transfected with siRNAs targeting SRSF1.
+# design: Libraries were generated using ScriptSeq v2 RNA-seq Library Preparation Kit (Epicentre) and run on Illumina HiSeq 2500.
+GSM	title	description	source	characteristics	organism	molecule	library_strategy	library_source	library_selection
+GSM3755454	siControl_rep1		MDA-LM2	replicate: 1; sirna: siControl	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755455	siControl_rep2		MDA-LM2	replicate: 2; sirna: siControl	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755456	siSRSF1_rep1		MDA-LM2	replicate: 1; sirna: siSRSF1	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755457	siSRSF1_rep2		MDA-LM2	replicate: 2; sirna: siSRSF1	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA

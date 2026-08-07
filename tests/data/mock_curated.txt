@@ -1,0 +1,3 @@
+pert_symbol	pert_type	accession	controlSamples	caseSamples	technology	cell_line
+TP53	knockout	GSE999999	GSM10,GSM11	GSM12,GSM13	RNA-seq	A549
+MYC	knockdown	GSE888888	GSM20,GSM21	GSM22,GSM23	microarray	K562

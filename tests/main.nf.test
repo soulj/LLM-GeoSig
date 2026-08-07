@@ -1,0 +1,72 @@
+nextflow_pipeline {
+    name "Test default entry point"
+    script "../main.nf"
+
+    test("benchmark mode runs evaluation") {
+        when {
+            params {
+                mode            = "benchmark"
+                run_setup       = true
+                download_models = false
+                prepare_dataset = false
+                models          = ["${projectDir}/data/models/Qwen3-0.6B"]
+                datasets = [
+                    [
+                        name    : "training",
+                        path    : "${projectDir}/tests/data/training",
+                        metadata: "${projectDir}/tests/data/mini_groundtruth.txt"
+                    ]
+                ]
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().any { it.name.contains("RUN_MODELS") }
+            assert workflow.trace.tasks().any { it.name.contains("NORMALISE") }
+            assert workflow.trace.tasks().any { it.name.contains("EVALUATE") }
+        }
+    }
+
+    test("predict mode skips evaluation") {
+        when {
+            params {
+                mode            = "predict"
+                run_setup       = true
+                download_models = false
+                prepare_dataset = false
+                models          = ["${projectDir}/data/models/Qwen3-0.6B"]
+                datasets = [
+                    [
+                        name    : "training",
+                        path    : "${projectDir}/tests/data/training",
+                    ]
+                ]
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().any { it.name.contains("RUN_MODELS") }
+            assert workflow.trace.tasks().any { it.name.contains("NORMALISE") }
+            assert !workflow.trace.tasks().any { it.name.contains("EVALUATE") }
+        }
+    }
+
+    test("unknown mode fails with clear error") {
+        when {
+            params {
+                mode = "finetune"  // invalid
+            }
+        }
+
+        then {
+            assert !workflow.success
+            assert workflow.stdout.any { it.contains("Unknown mode") }
+        }
+    }
+}

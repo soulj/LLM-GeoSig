@@ -1,0 +1,22 @@
+# Score the fine-tuned models against the published held-out test set.
+# Both the models and the dataset are pulled from the HuggingFace Hub, so this
+# runs off a fresh clone once HF_TOKEN is registered as a Nextflow secret.
+#
+#   nextflow run . -params-file benchmark.yaml
+
+mode: "benchmark"
+download_models: true
+
+models:
+  - "jsoul/geo-perturbation-grouping-qwen3-4b"
+  - "jsoul/geo-perturbation-grouping-qwen3-30b-a3b"
+
+datasets:
+  - name: "test"
+    mode: "download"
+    url: "jsoul/geo-perturbation-grouping-test"
+
+# Downloaded datasets carry no labels, so scoring reads the ground truth from
+# here. The .groundtruth variant is the one with the cell_line_gt_* columns.
+metadata_map:
+  test: "data/metadata/curated_test.groundtruth.txt"

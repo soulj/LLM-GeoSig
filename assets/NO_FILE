@@ -1,0 +1,2 @@
+Placeholder staged into PREPARE_CONSENSUS when params.consensus_curated is empty,
+so predict mode does not require a series inventory it will never read.

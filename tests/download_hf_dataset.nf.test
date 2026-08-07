@@ -1,0 +1,29 @@
+nextflow_process {
+    name "Test DOWNLOAD_HF_DATASET"
+    script "../modules/download_hf_dataset.nf"
+    process "DOWNLOAD_HF_DATASET"
+
+	test("Download a small HuggingFace dataset") {
+	 when {
+	    params {
+		outdir = "results"
+	    }
+	    process {
+	    """
+		input[0] = ["awesome_prompts", "fka/awesome-chatgpt-prompts"]
+            """
+	    }
+	}
+	then {
+		assert process.success
+
+		def outputTuple = process.out[0].get(0) 
+		def name        = outputTuple[0]
+		def outdirPath  = outputTuple[1]
+
+		assert name == "awesome_prompts"
+		assert file(outdirPath).exists()
+	}
+    
+    }
+}

@@ -1,0 +1,24 @@
+# Annotate your own GEO series and compute gene expression signatures.
+#
+# Before the first run, populate the caches the normalisation steps read:
+#   nextflow run . -entry BUILD_EFO
+#   nextflow run . -entry DOWNLOAD_GENE_DB
+#   nextflow run . -entry DOWNLOAD_ANNOTATION
+#
+#   nextflow run . -params-file predict.yaml
+
+mode: "predict"
+download_models: true
+
+models:
+  - "jsoul/geo-perturbation-grouping-qwen3-4b"
+
+datasets:
+  - name: "my_gses"
+    mode: "build"
+    # Plain text/TSV with an `accession` header, one GSE per line
+    metadata: "data/metadata/my_gses.txt"
+
+# Downloaded manually, not fetched by download_models
+norm_model: "data/models/Magistral-Small-2509"
+counts_dir: "data/counts"

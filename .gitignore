@@ -1,0 +1,88 @@
+# History files
+.Rhistory
+.Rapp.history
+
+# Session Data files
+.RData
+.RDataTmp
+
+# User-specific files
+.Ruserdata
+
+# Example code in package build process
+*-Ex.R
+
+# Output files from R CMD build
+/*.tar.gz
+
+# Output files from R CMD check
+/*.Rcheck/
+
+# RStudio files
+.Rproj.user/
+
+# produced vignettes
+vignettes/*.html
+vignettes/*.pdf
+
+# OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
+.httr-oauth
+
+# knitr and R markdown default cache directories
+*_cache/
+/cache/
+
+# Temporary files created by R markdown
+*.utf8.md
+*.knit.md
+
+# R Environment Variables
+.Renviron
+
+# pkgdown site
+docs/
+
+# translation temp files
+po/*~
+
+# RStudio Connect folder
+rsconnect/
+
+# text2term / EFO ontology cache (large; rebuild with `nextflow run main.nf -entry BUILD_EFO`)
+.cache/
+
+# Singularity images. nextflow.config sets singularity.cacheDir to projectDir,
+# so pulled containers land in the repo root as ghcr.io-soulj-<name>-<tag>.img
+*.sif
+*.img
+
+# Claude Code per-machine settings
+.claude/settings.local.json
+
+# Nextflow run state
+.nextflow/
+.nextflow.log*
+work/
+
+# nf-test run state
+.nf-test/
+.nf-test.log
+
+# Pipeline outputs (publishDir targets)
+results/
+data/counts/
+data/signatures/
+data/gene_database/
+
+# Models and datasets fetched or built at run time
+data/models/*
+!data/models/.gitkeep
+data/datasets/*
+!data/datasets/.gitkeep
+
+# Per-dataset metadata downloaded by DOWNLOAD_METADATA, and the annotation it
+# publishes alongside; the curated ground-truth files above it are tracked
+data/metadata/*/
+data/metadata/Human.GRCh38.p13.annot.tsv
+
+/.quarto/

@@ -1,0 +1,8 @@
+# title: Total RNA-seq of shRNA-mediated TARBP2 knockdown
+# summary: To identify changes in splicing patterns following TARBP2 knockdown, RNA-sequencing was performed on breast cancer cells transduced with shRNAs targeting TARBP2.
+# design: Libraries were generated using ScriptSeq v2 RNA-seq Library Preparation Kit (Epicentre) and run on Illumina NextSeq 500.
+GSM	title	description	source	characteristics	organism	molecule	library_strategy	library_source	library_selection
+GSM3755458	shControl_r1		H1299	replicate: 1; shRNA: shControl	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755459	shControl_r2		H1299	replicate: 2; shRNA: shControl	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755460	shTARBP2_r1		H1299	replicate: 1; shRNA: shTARBP2	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA
+GSM3755461	shTARBP2_r2		H1299	replicate: 2; shRNA: shTARBP2	Homo sapiens	total RNA	RNA-Seq	transcriptomic	cDNA

@@ -1,0 +1,19 @@
+Bootstrap: docker
+From: python:3.10-slim
+
+%post
+    # Install system dependencies
+    apt-get update && apt-get install -y git git-lfs procps
+    
+    # Install huggingface-cli
+    pip install --no-cache-dir \
+        "huggingface_hub[cli]" \
+        GEOparse \
+        pandas \
+        humanize \
+        datasets
+    
+%environment
+    export PATH="/usr/local/bin:$PATH"
+
+

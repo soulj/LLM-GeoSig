@@ -1,0 +1,46 @@
+nextflow_workflow {
+    name "Test MAKE_SIGNATURES workflow"
+    script "../main.nf"
+    workflow "MAKE_SIGNATURES"
+
+    test("Should download counts and calculate signatures") {
+        when {
+            params {
+                results_dir = "$outputDir"
+            }
+            workflow {
+                """
+                // MAKE_SIGNATURES combines against counts_dir, so it has to be a
+                // channel; the fixture already holds the counts the metadata asks
+                // for, so the download step resolves from cache without network
+                input[0] = Channel.value(file("${projectDir}/tests/data/mock_counts"))
+                input[1] = Channel.fromPath("${projectDir}/tests/data/mock_metadata.txt")
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.trace.tasks().any { it.name.contains("DOWNLOAD_RNASEQ_COUNTS") } },
+                { assert workflow.trace.tasks().any { it.name.contains("CALCULATE_SIGNATURE") } },
+                { assert workflow.out.results != null }
+            )
+        }
+    }
+
+    test("Should fail with missing metadata file") {
+        when {
+            workflow {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_counts/")
+                input[1] = file("${projectDir}/tests/data/nonexistent_metadata.txt")
+                """
+            }
+        }
+
+        then {
+            assert !workflow.success
+        }
+    }
+}

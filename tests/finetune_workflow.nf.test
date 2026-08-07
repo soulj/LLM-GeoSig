@@ -1,0 +1,36 @@
+nextflow_workflow {
+    name "Test FINETUNE workflow"
+    script "main.nf"
+    workflow "FINETUNE"
+
+    test("FINETUNE runs with a small model and dataset") {
+        
+        when {
+            workflow {
+                """
+                input[0] = Channel.fromPath("${projectDir}/data/models/Qwen3-0.6B")
+
+                input[1] = Channel.of(
+                    tuple(
+                        "training",
+                        file("${projectDir}/tests/data/training"),
+                        file("${projectDir}/tests/data/mini_groundtruth.txt")
+                    )
+                )
+                """
+            }
+
+            params {
+                seeds          = [123]
+                ranks          = [8]
+                learning_rates = [0.0001]
+                finetuned_models_dir = "${projectDir}/results/finetune"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().any { it.name.contains("FINETUNE_MODEL") }
+        }
+    }
+}

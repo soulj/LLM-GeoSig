@@ -1,0 +1,5 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+TIG3 diploid lung embryonic fibroblasts	KD	BMI1	BMI1	direct	Exact match in database	GSM139762,GSM139763	GSM139650,GSM139671,GSM139672
+TIG3 diploid lung embryonic fibroblasts	KD	EED	EED	direct	Exact match in database	GSM139762,GSM139763	GSM139673,GSM139674,GSM139675
+TIG3 diploid lung embryonic fibroblasts	KD	EZH2	EZH2	direct	Exact match in database	GSM139762,GSM139763	GSM139677,GSM139678,GSM139679
+TIG3 diploid lung embryonic fibroblasts	KD	SUZ12	SUZ12	direct	Exact match in database	GSM139762,GSM139763	GSM139680,GSM139681,GSM139682

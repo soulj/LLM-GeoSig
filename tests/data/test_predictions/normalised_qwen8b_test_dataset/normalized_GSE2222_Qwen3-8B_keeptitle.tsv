@@ -1,0 +1,3 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+BT-20	KD	GFP	GFP	direct	Exact match in database	GSM40651,GSM40652,GSM40653	GSM40654,GSM40655,GSM40656
+BT-20	KD	FOXM1	FOXM1	direct	Exact match in database	GSM40651,GSM40652,GSM40653	GSM40657,GSM40658,GSM40659

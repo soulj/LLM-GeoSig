@@ -1,0 +1,277 @@
+nextflow_workflow {
+    name "Test SETUP workflow"
+    script "main.nf"
+    workflow "SETUP"
+
+    test("SETUP runs build and download paths without model download") {
+        when {
+            params {
+                download_models = false
+                models          = []
+                metadata_map = ['awesome_prompts' : "${projectDir}/tests/data/training_data.txt"]
+
+                datasets = [
+                     [
+                        name    : "training",
+                        mode    : "build",
+                        metadata: "${projectDir}/tests/data/mini_groundtruth.txt",
+                        ground_truth: "${projectDir}/tests/data/mini_groundtruth.txt"
+                    ],
+                    [
+                        name: "awesome_prompts",
+                        mode: "download",
+                        url : "fka/awesome-chatgpt-prompts"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 2
+
+            def names = outputs.collect { it[0] } as Set
+            assert names.contains("training")
+            assert names.contains("awesome_prompts")
+
+            outputs.each { entry ->
+                assert path(entry[1]).exists()
+                assert path(entry[1]).list().size() > 0
+            }
+
+            // Build path takes ground truth from the dataset entry
+            def training = outputs.find { it[0] == "training" }
+            assert training[2] != null
+            assert training[2].toString().endsWith("mini_groundtruth.txt")
+
+            // Download path takes it from metadata_map instead
+            def awesome = outputs.find { it[0] == "awesome_prompts" }
+            assert awesome[2] != null
+            assert awesome[2].toString().endsWith("training_data.txt")
+        }
+    }
+
+    test("SETUP passes null ground truth when dataset absent from metadata_map") {
+        when {
+            params {
+                download_models = false
+                models          = []
+                metadata_map    = [:]   // no ground truth for any dataset
+
+                datasets = [
+                    [
+                        name: "awesome_prompts",
+                        mode: "download",
+                        url : "fka/awesome-chatgpt-prompts"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+
+            def entry = outputs[0]
+            assert entry[0] == "awesome_prompts"
+            assert path(entry[1]).exists()
+            assert entry[2] == null
+        }
+    }
+
+    test("SETUP passes null ground truth when metadata_map param absent entirely") {
+        when {
+            params {
+                download_models = false
+                models          = []
+                // metadata_map not set at all
+
+                datasets = [
+                    [
+                        name: "awesome_prompts",
+                        mode: "download",
+                        url : "fka/awesome-chatgpt-prompts"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+            assert outputs[0][2] == null
+        }
+    }
+
+    test("SETUP handles only build-mode datasets") {
+        when {
+            params {
+                download_models = false
+                models          = []
+
+                datasets = [
+                    [
+                        name    : "training",
+                        mode    : "build",
+                        metadata: "${projectDir}/tests/data/training_data.txt",
+                        ground_truth: "${projectDir}/tests/data/training_data.txt"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+            assert outputs[0][0] == "training"
+            assert path(outputs[0][1]).exists()
+            assert path(outputs[0][1]).list().size() > 0
+            assert outputs[0][2] != null
+            assert outputs[0][2].toString().endsWith("training_data.txt")
+        }
+    }
+
+    test("SETUP handles only download-mode datasets") {
+        when {
+            params {
+                download_models = false
+                models          = []
+                metadata_map = ['awesome_prompts' : "${projectDir}/tests/data/training_data.txt"]
+
+                datasets = [
+                    [
+                        name: "awesome_prompts",
+                        mode: "download",
+                        url : "fka/awesome-chatgpt-prompts"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+            assert outputs[0][0] == "awesome_prompts"
+            assert path(outputs[0][1]).exists()
+
+            // Resolved from metadata_map, since download-mode entries carry no ground truth
+            assert outputs[0][2] != null
+            assert outputs[0][2].toString().endsWith("training_data.txt")
+        }
+    }
+
+    test("SETUP runs model download when download_models is true") {
+        when {
+            params {
+                download_models = true
+                models          = ["sshleifer/tiny-gpt2"]
+                metadata_map = ['awesome_prompts' : "${projectDir}/tests/data/training_data.txt"]
+
+                datasets = [
+                    [
+                        name: "awesome_prompts",
+                        mode: "download",
+                        url : "fka/awesome-chatgpt-prompts"
+                    ]
+                ]
+
+                system_prompt = "${projectDir}/tests/data/system_prompt.txt"
+                user_prompt   = "${projectDir}/tests/data/user_prompt.txt"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+            assert outputs[0][0] == "awesome_prompts"
+            assert path(outputs[0][1]).exists()
+            assert outputs[0][2] != null
+        }
+    }
+    test("SETUP uses local datasets without ground truth when metadata absent") {
+    when {
+        params {
+            prepare_dataset = false
+            download_models = false
+            models          = []
+
+            datasets = [
+                [
+                    name: "test training",
+                    path: "${projectDir}/tests/data/training"
+                    // prediction-only dataset, so no metadata key
+                ]
+            ]
+        }
+    }
+
+    then {
+        assert workflow.success
+
+        def outputs = workflow.out.hf_dataset_ch.collect()
+        assert outputs.size() == 1
+
+        def entry = outputs[0]
+        assert entry[0] == "test training"
+        assert path(entry[1]).exists()
+        assert entry[2] == null
+    }
+}
+    test("SETUP uses local datasets with ground truth when metadata present") {
+        when {
+            params {
+                prepare_dataset = false
+                download_models = false
+                models          = []
+
+                datasets = [
+                    [
+                        name    : "training",
+                        path    : "${projectDir}/tests/data/training",
+                        metadata: "${projectDir}/tests/data/mini_groundtruth.txt"
+                    ]
+                ]
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outputs = workflow.out.hf_dataset_ch.collect()
+            assert outputs.size() == 1
+
+            def entry = outputs[0]
+            assert entry[0] == "training"
+            assert path(entry[1]).exists()
+            assert entry[2] != null
+            assert entry[2].toString().endsWith("mini_groundtruth.txt")
+        }
+    } 
+}

@@ -1,0 +1,76 @@
+nextflow_process {
+
+    name "Test BUILD_HF_DATASET"
+    script "../modules/build_hf_dataset.nf"
+    process "BUILD_HF_DATASET"
+
+    test("Build training dataset") {
+
+        when {
+
+            params.datasets_dir = "${projectDir}/data/datasets"
+
+            process {
+                """
+                input[0] = [
+                    "gene_perturbation_training",
+                    file("${projectDir}/tests/data/metadata_training"),
+                    file("${projectDir}/tests/data/training_data.txt")
+                ]
+
+                input[1] = file("${projectDir}/tests/data/system_prompt.txt")
+                input[2] = file("${projectDir}/tests/data/user_prompt.txt")
+                """
+            }
+        }
+
+        then {
+
+        assert process.success
+    
+    def (dataset, outdir) = process.out.hf_dataset[0]
+    
+    assert dataset == "gene_perturbation_training"
+    assert path(outdir).exists()
+    assert path(outdir).list().size() > 0
+        }
+    }
+
+    test("Training dataset has train and validation splits") {
+
+        when {
+
+            params.datasets_dir = "${projectDir}/data/datasets"
+
+            process {
+                """
+                // Only the name "training" makes the module pass --training,
+                // which is what splits the dataset into train/validation.
+                input[0] = [
+                    "training",
+                    file("${projectDir}/tests/data/metadata_training"),
+                    file("${projectDir}/tests/data/training_data.txt")
+                ]
+
+                input[1] = file("${projectDir}/tests/data/system_prompt.txt")
+                input[2] = file("${projectDir}/tests/data/user_prompt.txt")
+                """
+            }
+        }
+
+        then {
+
+        assert process.success
+
+    def (dataset, outdir) = process.out.hf_dataset[0]
+
+    assert dataset == "training"
+    assert path(outdir).exists()
+
+    // A split DatasetDict is saved as an index file plus one dir per split
+    assert path("${outdir}/dataset_dict.json").exists()
+    assert path("${outdir}/train").exists()
+    assert path("${outdir}/validation").exists()
+        }
+    }
+}

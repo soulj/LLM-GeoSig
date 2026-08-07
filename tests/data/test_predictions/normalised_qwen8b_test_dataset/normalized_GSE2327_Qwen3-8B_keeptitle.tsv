@@ -1,0 +1,2 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+Human umbilical vein endothelial cells (HUVEC)	KD	WTAP	WTAP	direct	Exact match in database	GSM43070,GSM43072	GSM43071,GSM43073

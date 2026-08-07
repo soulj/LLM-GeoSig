@@ -1,0 +1,26 @@
+# Finetuning sweep over seeds, LoRA ranks and learning rates.
+# Needs a GPU; each combination trains one adapter.
+#
+#   nextflow run . -entry FINETUNE_ONLY -params-file finetune.yaml
+#
+# Outputs land in finetuned_models_dir as finetune_<model>_<dataset>_seed<..>_rank<..>_lr<..>
+
+mode: "benchmark"          # unused by FINETUNE_ONLY, but MAIN requires it to be valid
+download_models: false
+
+# Base model to adapt. Download it first, e.g.
+#   hf download Qwen/Qwen3-4B-Instruct-2507 --local-dir data/models/Qwen3-4B-Instruct-2507
+models:
+  - "data/models/Qwen3-4B-Instruct-2507"
+
+datasets:
+  - name: "train"
+    mode: "download"
+    url: "jsoul/geo-perturbation-grouping-train"
+
+# The sweep: every seed x rank x learning_rate combination is trained
+seeds: [42, 12345]
+ranks: [16]
+learning_rates: [2e-4]
+
+finetuned_models_dir: "data/models/finetuned"

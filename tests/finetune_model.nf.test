@@ -1,0 +1,41 @@
+nextflow_process {
+
+    name "Test FINETUNE_MODEL"
+    script "../modules/finetune_model.nf"
+    process "FINETUNE_MODEL"
+
+    test("Run finetuning with test parameters") {
+
+        when {
+
+            params {
+                finetuned_models_dir = "results/finetune"
+            }
+
+            process {
+                """
+                input[0] = [
+                    file("${projectDir}/tests/data/tiny-test-model"),
+                    file("${projectDir}/tests/data/test_hf_dataset"),
+                    123,
+                    8,
+                    "1e-4"
+                ]
+                """
+            }
+        }
+
+        then {
+
+            assert process.success
+
+            assert process.out[0].size() == 1
+
+            def outdir = process.out[0][0]
+
+            assert outdir.name == "finetune_tiny-test-model_test_hf_dataset_seed123_rank8_lr1e-4"
+
+            assert outdir.list().size() > 0
+        }
+    }
+}

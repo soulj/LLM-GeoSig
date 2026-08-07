@@ -1,0 +1,35 @@
+nextflow_process {
+
+    name "Test DOWNLOAD_METADATA"
+    script "../modules/download_metadata.nf"
+    process "DOWNLOAD_METADATA"
+
+    test("Download metadata for a small dataset") {
+
+        when {
+
+            params {
+                metadata_dir = "data/metadata"
+            }
+
+            process {
+	    """
+	    input[0] = ["training", file("${projectDir}/tests/data/training_small.txt")]
+	    """
+}
+        }
+
+	then {
+
+	    assert process.success
+
+	    def outdirPath = process.out.metadata[0][1]
+	    
+	    assert file(outdirPath).exists()
+
+	    assert file(outdirPath).name == "training"
+
+	    assert file(outdirPath).list().size() == 2
+	}
+    }
+}

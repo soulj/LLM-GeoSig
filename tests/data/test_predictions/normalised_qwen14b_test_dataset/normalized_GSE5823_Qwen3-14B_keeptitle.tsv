@@ -1,0 +1,5 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+BT-474	KD	MYC	MYC	direct	Exact match in database	GSM136079,GSM136081	GSM136080,GSM136082
+MCF-7	KD	MYC	MYC	direct	Exact match in database	GSM136083,GSM136085,GSM136087	GSM136084,GSM136086,GSM136088
+MDA-MB-231	KD	MYC	MYC	direct	Exact match in database	GSM136089,GSM136091	GSM136090,GSM136092
+HeLa	KD	MYC	MYC	direct	Exact match in database	GSM136093,GSM136095,GSM136097	GSM136094,GSM136096,GSM136098

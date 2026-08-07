@@ -1,0 +1,3 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+MDA-MB-231	KD	SATB1	SATB1	direct	Exact match in database	GSM124329,GSM229005,GSM229006	GSM124327,GSM229007,GSM229008
+MDA-MB-231	KD	SATB1	SATB1	direct	Exact match in database	GSM124330,GSM229009,GSM229010	GSM124328,GSM229011,GSM229012

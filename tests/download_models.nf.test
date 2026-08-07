@@ -1,0 +1,19 @@
+nextflow_process {
+    name "Test DOWNLOAD_MODEL"
+    script "../modules/download_models.nf"
+    process "DOWNLOAD_MODEL"
+
+    test("Download a tiny HuggingFace model") {
+        when {
+            process {
+                """
+                input[0] = "sshleifer/tiny-gpt2"
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out[0][0]).exists()
+        }
+    }
+}

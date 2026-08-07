@@ -1,0 +1,29 @@
+nextflow_process {
+
+    name "Test EVALUATE_PREDICTIONS"
+    script "../modules/evaluate_predictions.nf"
+    process "EVALUATE_PREDICTIONS"
+
+    test("Evaluate performance of a small set of test outputs") {
+
+        when {
+
+            process {
+                """
+                input[0] = [
+    "${projectDir}/tests/data/test_predictions/normalised_qwen14b_test_dataset,${projectDir}/tests/data/test_predictions/normalised_qwen8b_test_dataset",
+    file("${projectDir}/tests/data/test_predictions/test_groundtruth.txt"),
+    "performance_testdata"
+]
+                """
+            }
+        }
+
+        then {
+
+            assert process.success
+
+	   assert process.out[0].size() > 0
+        }
+    }
+}

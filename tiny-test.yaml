@@ -1,0 +1,9 @@
+mode: "benchmark"
+download_models: true
+prepare_dataset: true
+models:
+  - "Qwen/Qwen3-4B-Instruct-2507"
+datasets:
+  - name: "tiny-test"
+    mode: "build"
+    metadata: "data/metadata/tiny-test.txt"

@@ -1,0 +1,2 @@
+sig_id	accession	control_samples	case_samples
+GSE56882_mock_metadata	GSE56882	GSM1370584,GSM1370585	GSM1370586,GSM1370587
