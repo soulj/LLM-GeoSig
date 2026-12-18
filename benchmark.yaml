@@ -19,4 +19,4 @@ datasets:
 # Downloaded datasets carry no labels, so scoring reads the ground truth from
 # here. The .groundtruth variant is the one with the cell_line_gt_* columns.
 metadata_map:
-  test: "data/metadata/curated_test.groundtruth.txt"
+  test: "data/metadata/curated_test_clean.groundtruth.txt"

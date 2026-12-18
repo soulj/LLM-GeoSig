@@ -1,4 +1,5 @@
 import GEOparse
+import gzip
 import pandas as pd
 import time
 import humanize
@@ -6,12 +7,37 @@ import os
 import glob
 import argparse
 import shutil
+import signal
+
+# GEOparse sets no request timeout, so an alarm stops a stalled transfer
+FETCH_TIMEOUT_S = 600
+
+def _fetch_timed_out(signum, frame):
+    raise TimeoutError(f"GEO fetch exceeded {FETCH_TIMEOUT_S}s")
+
+signal.signal(signal.SIGALRM, _fetch_timed_out)
+
+# Strip the data tables before parsing, as large series exhaust memory
+def strip_soft_tables(src, dest):
+    in_table = False
+    with gzip.open(src, "rt", errors="replace") as fin, open(dest, "w") as fout:
+        for line in fin:
+            if in_table:
+                if line.startswith("!") and "_table_end" in line:
+                    in_table = False
+            elif line.startswith("!") and "_table_begin" in line:
+                in_table = True
+            elif not line.startswith("#"):
+                fout.write(line)
 
 # Fetch GSE metadata
 def fetch_gse_metadata(gse_id):
     print(f"Fetching metadata for {gse_id}...")
     start_time = time.time()
-    gse = GEOparse.get_GEO(geo=gse_id, destdir="./", silent=True)
+    soft_gz, _ = GEOparse.get_GEO_file(gse_id, destdir="./", silent=True)
+    soft = f"{gse_id}_family.notables.soft"
+    strip_soft_tables(soft_gz, soft)
+    gse = GEOparse.get_GEO(filepath=soft, geotype="GSE", silent=True)
     duration = time.time() - start_time
     print(f"Metadata fetched in {humanize.precisedelta(duration)}")
 
@@ -60,12 +86,10 @@ def main():
     for accession in df["accession"].drop_duplicates():
         output_file = os.path.join(args.output, f"{accession}_metadata.tsv")
 
-        # 1. Already in the local output dir, skip entirely
         if os.path.exists(output_file):
             print(f"[skip] {accession} already in output dir")
             continue
 
-        # 2. Present in the global cache, copy and skip download
         if args.cache_dir:
             cached_file = os.path.join(args.cache_dir, f"{accession}_metadata.tsv")
             if os.path.exists(cached_file):
@@ -73,15 +97,17 @@ def main():
                 shutil.copy2(cached_file, output_file)
                 continue
 
-        # 3. Not cached, fetch from GEO then populate the cache
         try:
-            tsv_string = fetch_gse_metadata(accession)
+            signal.alarm(FETCH_TIMEOUT_S)
+            try:
+                tsv_string = fetch_gse_metadata(accession)
+            finally:
+                signal.alarm(0)
 
             with open(output_file, "w") as f:
                 f.write(tsv_string)
             print(f"[saved] {output_file}")
 
-            # Write through to cache so future runs skip the download
             if args.cache_dir:
                 os.makedirs(args.cache_dir, exist_ok=True)
                 cached_file = os.path.join(args.cache_dir, f"{accession}_metadata.tsv")

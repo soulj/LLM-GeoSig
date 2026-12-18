@@ -1,0 +1,36 @@
+nextflow_process {
+
+    name "Test Process PREPARE_METADATA"
+    script "../modules/prepare_metadata.nf"
+    process "PREPARE_METADATA"
+
+    test("Should merge files, add columns, and remove duplicates") {
+
+        when {
+            process {
+                """
+                input[0] = tuple(
+                    "GSE123",
+                    file("${projectDir}/tests/data/mock_normalised_data"),
+                    "some_truth"
+                )
+                """
+            }
+        }
+
+        then {
+            assert process.success
+
+            def outputFile = path(process.out.metadata_file.get(0))
+            def lines = outputFile.readLines()
+
+            // Header + 3 unique rows, the 4th input row being a duplicate
+            assert lines.size() == 4
+
+            assert lines[1].startsWith("GSE123_1_ModelA")
+
+            assert lines[0].contains("control_samples")
+            assert lines[0].contains("case_samples")
+        }
+    }
+}

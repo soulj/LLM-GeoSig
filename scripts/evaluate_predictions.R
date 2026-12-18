@@ -1,4 +1,3 @@
-# Required libraries
 library(readr)
 library(dplyr)
 library(stringr)
@@ -38,17 +37,18 @@ args <- parser$parse_args()
 
 # Normalize perturbation types
 normalise_pert_type <- function(pert_type) {
-  pert_type <- tolower(pert_type)
-  if(is.na(pert_type)) return(NA)
-  if (pert_type == "overexpression") return("OE")
-  if (pert_type %in% c("sgRNA","CRISPR","knockout")) return("KO")
-  if (pert_type %in% c("knockdown","sirna","shrna","rnai")) return("KD")
-  return(toupper(pert_type))
+  if (is.na(pert_type)) return(NA)
+  # Models sometimes add a gloss, e.g. "OE (overexpression)"
+  p <- tolower(trimws(sub("\\s*\\(.*\\)$", "", pert_type)))
+  if (p %in% c("overexpression", "oe")) return("OE")
+  # A bare "CRISPR" is scored as KO, as in build_atlas_input.R
+  if (p %in% c("sgrna", "crispr", "knockout", "ko")) return("KO")
+  if (p %in% c("knockdown", "sirna", "shrna", "rnai", "kd")) return("KD")
+  toupper(p)
 }
 
 
-# Normalise a label for lexical comparison, mirroring co.norm() in
-# scripts/cellline_ontology.py so 'HCT-116', 'HCT 116' and 'HCT116' collide.
+# Same as co.norm() in cellline_ontology.py, so 'HCT-116' and 'HCT116' collide
 norm_label <- function(x) {
   if (is.null(x)) return("")
   x <- tolower(as.character(x))
@@ -60,21 +60,28 @@ blank <- function(x) {
   is.null(x) || length(x) == 0 || is.na(x) || !nzchar(trimws(as.character(x)))
 }
 
-# The curated ground truth only carries a cell line where the curation resolved
-# one. Rows tagged kind "none" have nothing to compare against, so they are
-# dropped from the normalised cell-line denominator rather than scored as misses.
+# Gene match ignoring case; circRNA truth with a circBase target_id also accepts that ID, with or without "hsa_"
+gene_matches <- function(pred_gene, truth_row) {
+  if (blank(pred_gene) || blank(truth_row$pert_symbol)) return(FALSE)
+  pred <- toupper(trimws(as.character(pred_gene)))
+  accepted <- toupper(trimws(as.character(truth_row$pert_symbol)))
+  target_id <- truth_row$target_id
+  if (!is.null(target_id) && !blank(target_id) &&
+      startsWith(as.character(target_id), "circBase:")) {
+    circ_id <- toupper(sub("^circBase:", "", target_id))
+    accepted <- c(accepted, circ_id, sub("^HSA_", "", circ_id))
+  }
+  pred %in% accepted
+}
+
+# Truth rows of kind "none" are left out of the normalised cell-line denominator
 cellline_evaluable <- function(truth_row) {
   if (is.null(truth_row$cell_line_gt_efo_id)) return(FALSE)
   if (blank(truth_row$cell_line_gt_efo_id)) return(FALSE)
   !identical(tolower(as.character(truth_row$cell_line_gt_kind)), "none")
 }
 
-# Ontology-level cell line comparison: exact CURIE first, then a normalised
-# label fallback. The fallback matters because EFO and Cellosaurus both carry
-# many lines, so the same entity can legitimately normalise to either branch
-# (HEK293T is CVCL:0063 and EFO:0001082) and an ID-only test would call that a
-# miss. Entity kind is deliberately not required to agree - it is written to
-# results.txt for post-hoc breakdown instead.
+# Match on CURIE, else label, as one line can be in both EFO and Cellosaurus
 cellline_normalised_match <- function(pred_row, truth_row) {
   if (!cellline_evaluable(truth_row)) return(NA)
   if (is.null(pred_row$cell_line_efo_id)) return(NA)
@@ -124,11 +131,22 @@ evaluate_predictions <- function(predictions, truth) {
 
   predictions <- read.delim(predictions)
 
-  # read.delim infers a column type per file, so cell_line_map_score comes back
-  # numeric where every row scored and character where any row is blank. Force
-  # the cell-line columns to character or bind_rows() fails across models.
-  for (col in grep("^cell_line", colnames(predictions), value = TRUE)) {
+  # Column types vary by file, so force character on cell-line and gene ID columns for bind_rows()
+  id_cols <- c(
+    grep("^cell_line", colnames(predictions), value = TRUE),
+    intersect(c("target_id", "entrez_id", "biotype", "host_gene"), colnames(predictions))
+  )
+  for (col in id_cols) {
     predictions[[col]] <- as.character(predictions[[col]])
+  }
+
+  # A sample listed twice in an arm is one sample
+  for (col in c("control", "case")) {
+    predictions[[col]] <- vapply(
+      strsplit(as.character(predictions[[col]]), ","),
+      function(ids) if (all(is.na(ids))) NA_character_ else paste(unique(trimws(ids)), collapse = ","),
+      character(1)
+    )
   }
 
   predictions <- predictions[ grepl(",",predictions$control) & grepl(",",predictions$case),]
@@ -147,7 +165,7 @@ evaluate_predictions <- function(predictions, truth) {
   # Cases where prediction is missing from ground truth
   if (nrow(truth_subset) == 0) {
     if (nrow(predictions) == 0) {
-      # No predictions + no truth (but not explicitly labelled as no group) = correct prediction of no groups
+      # No predictions and no truth is correct
       return(data.frame(
         accession_id = accession_id,
         model = model_name,
@@ -165,7 +183,7 @@ evaluate_predictions <- function(predictions, truth) {
         all_metadata_match = TRUE
       ))
     } else {
-      # Predictions exist but missing from ground truth = incorrect
+      # Predictions with no truth are wrong
       return(data.frame(
         accession_id = accession_id,
         model = model_name,
@@ -209,7 +227,7 @@ evaluate_predictions <- function(predictions, truth) {
         all_metadata_match = TRUE,
         stringsAsFactors = FALSE
       ))
-      # Case where no predictions and ground truth has groups = incorrect (false negative)
+      # No predictions where truth has groups is a false negative
     } else {
       return(data.frame(
         accession_id = accession_id,
@@ -257,8 +275,8 @@ evaluate_predictions <- function(predictions, truth) {
     best_candidate <- truth_subset[as.integer(best_idx), ]
     overlap_scores <- scored_candidates[best_idx, ]
 
-    gene_match <- pred_row$perturbed_gene == best_candidate$pert_symbol
-    normalised_gene_match <- pred_row$normalized_gene == best_candidate$pert_symbol
+    gene_match <- gene_matches(pred_row$perturbed_gene, best_candidate)
+    normalised_gene_match <- gene_matches(pred_row$normalized_gene, best_candidate)
     cell_line_match <- pred_row$cell_line == best_candidate$cell_line
     normalised_cell_line_match <- cellline_normalised_match(pred_row, best_candidate)
     pert_type_match <- normalise_pert_type(pred_row$pert_type) == best_candidate$norm_pert_type
@@ -289,18 +307,27 @@ evaluate_predictions <- function(predictions, truth) {
   final_df$model <- model_name
   final_df$cell_line <- as.character(final_df$cell_line)
 
+  # Repeat matches of one truth group are extra groups. Keep the one with the right gene.
+  exact <- which(final_df$total_sample_overlap == 1)
+  exact <- exact[order(
+    !final_df$normalised_gene_match[exact],
+    !final_df$gene_match[exact],
+    !final_df$all_metadata_match[exact]
+  )]
+  final_df$duplicate_match <- FALSE
+  final_df$duplicate_match[exact[duplicated(final_df$truth_index[exact])]] <- TRUE
+
   return(final_df)
 }
 
 
 
-# Make outout dir
+# Make output dir
 dir.create(args$outdir)
 
 truth <- read.delim(args$truth)
 
-# Without this column no row is evaluable, so the normalised cell-line metric
-# reports zero out of zero rather than erroring.
+# Truth files without cell-line normalisation give 0 of 0 for that metric
 if (!"cell_line_gt_efo_id" %in% colnames(truth)) {
   message("Ground truth has no cell_line_gt_efo_id column - ",
           "skipping the normalised cell-line metric.")
@@ -314,16 +341,15 @@ if ("validation" %in% colnames(truth)) {
 
 prediction_folders <- str_split(args$prediction_folders, ",\\s*")[[1]]
 
-# Anchor on the normalized_ prefix: the cell-line stage drops a
-# cellline_normalization_log.tsv into each output folder, which an unanchored
-# ".tsv" glob picks up and scores as if it were a model.
+# Anchored so cellline_normalization_log.tsv isn't read as a model
 files <- lapply(prediction_folders, function(x) list.files(path = x, pattern="^normalized_.*\\.tsv$", full.names = TRUE)) %>% unlist()
 
 results <- lapply(files, evaluate_predictions, truth)
 
 
 results <-  bind_rows(results)
-results$correct <- results$total_sample_overlap==1
+results$duplicate_match <- coalesce(results$duplicate_match, FALSE)
+results$correct <- results$total_sample_overlap == 1 & !results$duplicate_match
 
 truth_groups_total <- nrow(truth[ truth$controlSamples != "no group",])
 
@@ -333,28 +359,32 @@ metrics_summary <- results %>%
   summarise(
     # Precision: correct / predicted
     total_group_predictions = sum(pred_index != "no prediction"),
-    correct_group_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction"),
+    correct_group_predictions = sum(correct & pred_index != "no prediction"),
     precision_group = correct_group_predictions / total_group_predictions,
 
     # Recall: correct / true groups
     total_known_groups = nrow(truth[ truth$controlSamples != "no group",]),
-    correct_for_recall = sum(total_sample_overlap == 1 & truth_index != "no truth group"),
+    # A truth group matched twice with different metadata counts once
+    correct_for_recall = n_distinct(truth_index[correct &
+                                                  pred_index != "no prediction" &
+                                                  truth_index != "no truth group"]),
     recall_known_groups = correct_for_recall / total_known_groups,
 
-    correct_gene_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction" & gene_match),
-    correct_normalised_gene_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction" & normalised_gene_match),
-    correct_cellline_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction" & cell_line_match),
+    correct_gene_predictions = sum(correct & pred_index != "no prediction" & gene_match),
+    correct_normalised_gene_predictions = sum(correct & pred_index != "no prediction" & normalised_gene_match),
+    correct_cellline_predictions = sum(correct & pred_index != "no prediction" & cell_line_match),
 
-    # Ontology-normalised cell line. Scored only over rows where the ground
-    # truth resolved to a term, so the denominator differs from the raw
-    # cell_line_match column above - report it with its own total.
-    evaluable_cellline_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction" & cell_line_evaluable, na.rm = TRUE),
-    correct_normalised_cellline_predictions = sum(total_sample_overlap == 1 & pred_index != "no prediction" & cell_line_evaluable & normalised_cell_line_match, na.rm = TRUE),
+    # Normalised cell line, with its own denominator
+    evaluable_cellline_predictions = sum(correct & pred_index != "no prediction" & cell_line_evaluable, na.rm = TRUE),
+    correct_normalised_cellline_predictions = sum(correct & pred_index != "no prediction" & cell_line_evaluable & normalised_cell_line_match, na.rm = TRUE),
 
-    correct_perturb = sum(total_sample_overlap == 1 & pred_index != "no prediction" & pert_type_match),
-    all_match = sum(total_sample_overlap == 1 & pred_index != "no prediction" & all_metadata_match)
+    correct_perturb = sum(correct & pred_index != "no prediction" & pert_type_match),
+    all_match = sum(correct & pred_index != "no prediction" & all_metadata_match)
 
   )
+
+# Fails if the results were scored against a different truth file
+stopifnot(all(metrics_summary$correct_for_recall <= metrics_summary$total_known_groups))
 
 metrics_summary$F1 <- (2 * metrics_summary$precision_group * metrics_summary$recall_known_groups)/
   (metrics_summary$precision_group + metrics_summary$recall_known_groups)
@@ -499,8 +529,7 @@ df_details <- metrics_summary %>%
                                       "Gene",
                                       "NormalisedGene",
                                       "Perturbation type")),
-         # Same cleaning as metrics_summary: the untrimmed finetuned model names
-         # are long enough to squeeze the faceted panels down to nothing.
+         # Long model names squeeze the panels
          model_clean = model %>%
            str_remove("\\.tsv$") %>%
            str_remove("training_huggingface_\\._") %>%
@@ -535,8 +564,7 @@ g <- ggplot(df_details_nogroup, aes(x = model_clean, y = count, fill = category)
   cowplot::theme_cowplot(font_size = 22) +
   ggsci::scale_fill_npg() +
   coord_flip() +
-  # Shared scales: with free scales every panel redraws the full model axis,
-  # which leaves almost no width for the bars once there are several models.
+  # Free scales leave no width for the bars
   facet_wrap(~category) +
   theme(legend.position = "none") +
   theme(
@@ -545,6 +573,59 @@ g <- ggplot(df_details_nogroup, aes(x = model_clean, y = count, fill = category)
 
 saveRDS(g, file=sprintf("%s/correctgroup_metrics.RDS",args$outdir))
 ggsave(sprintf("%s/correctgroup_metrics.png",args$outdir), g, width = 18,height = 10,bg = "white")
+
+# Outcome for every model and series, including series with no predicted groups
+truth_series <- truth %>%
+  mutate(truth_index = rownames(truth)) %>%
+  group_by(accession) %>%
+  summarise(
+    truth_groups = sum(controlSamples != "no group"),
+    truth_indices = list(truth_index[controlSamples != "no group"]),
+    truth_genes = paste(unique(pert_symbol[controlSamples != "no group"]), collapse = ","),
+    .groups = "drop"
+  )
+
+per_series_predicted <- results %>%
+  group_by(model, accession_id) %>%
+  summarise(
+    predicted_groups = sum(pred_index != "no prediction"),
+    correct_predictions = sum(correct & pred_index != "no prediction"),
+    recovered_indices = list(unique(truth_index[correct & pred_index != "no prediction"])),
+    predicted_genes = paste(unique(perturbed_gene[pred_index != "no prediction"]), collapse = ","),
+    .groups = "drop"
+  )
+
+per_series <- crossing(
+    model = unique(results$model),
+    accession_id = base::union(truth_series$accession, results$accession_id)
+  ) %>%
+  left_join(per_series_predicted, by = c("model", "accession_id")) %>%
+  left_join(truth_series, by = c("accession_id" = "accession")) %>%
+  mutate(
+    predicted_groups = coalesce(predicted_groups, 0L),
+    correct_predictions = coalesce(correct_predictions, 0L),
+    predicted_genes = coalesce(predicted_genes, ""),
+    truth_groups = coalesce(truth_groups, 0L),
+    recovered_groups = mapply(function(r, t) length(intersect(r, t)), recovered_indices, truth_indices),
+    missed_groups = truth_groups - recovered_groups,
+    missed_truth_index = mapply(function(r, t) paste(base::setdiff(t, r), collapse = ","), recovered_indices, truth_indices),
+    extra_groups = predicted_groups - correct_predictions,
+    outcome = case_when(
+      missed_groups == 0 & extra_groups == 0 ~ "correct",
+      missed_groups > 0 & extra_groups == 0 ~ "missed",
+      missed_groups == 0 & extra_groups > 0 ~ "extra",
+      TRUE ~ "missed_and_extra"
+    ),
+    model_clean = model %>%
+      str_remove("_keeptitle") %>%
+      str_replace_all("_r\\d+.*$", "_finetuned")
+  ) %>%
+  select(model_clean, accession_id, outcome, truth_groups, predicted_groups,
+         recovered_groups, missed_groups, extra_groups, truth_genes,
+         predicted_genes, missed_truth_index, model) %>%
+  arrange(model_clean, accession_id)
+
+write.table(per_series, file = sprintf("%s/per_series_results.txt",args$outdir), quote = FALSE, row.names = FALSE, col.names = TRUE, sep="\t")
 
 write.table(results, file = sprintf("%s/results.txt",args$outdir), quote = FALSE, row.names = FALSE, col.names = TRUE, sep="\t")
 write.table(metrics_summary, file =  sprintf("%s/metrics_summary.txt",args$outdir), quote = FALSE, row.names = FALSE, col.names = TRUE, sep="\t")

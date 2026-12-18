@@ -1,3 +1,0 @@
-keyword	type	gse	date	role	n
-x	rna-seq	GSE999999	2024-01-01	independent	4
-x	microarray	GSE888888	2024-01-01	independent	4

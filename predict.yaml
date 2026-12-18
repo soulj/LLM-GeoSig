@@ -1,9 +1,11 @@
 # Annotate your own GEO series and compute gene expression signatures.
 #
-# Before the first run, populate the caches the normalisation steps read:
+# Before the first run, populate the caches the normalisation steps read, and
+# fetch the counts for the series:
 #   nextflow run . -entry BUILD_EFO
 #   nextflow run . -entry DOWNLOAD_GENE_DB
-#   nextflow run . -entry DOWNLOAD_ANNOTATION
+#   nextflow run . -entry DOWNLOAD_TARGET_REFS
+#   nextflow run . -entry PREFETCH_COUNTS --accessions data/metadata/my_gses.txt
 #
 #   nextflow run . -params-file predict.yaml
 

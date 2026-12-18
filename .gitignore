@@ -56,9 +56,6 @@ rsconnect/
 *.sif
 *.img
 
-# Claude Code per-machine settings
-.claude/settings.local.json
-
 # Nextflow run state
 .nextflow/
 .nextflow.log*
@@ -80,9 +77,5 @@ data/models/*
 data/datasets/*
 !data/datasets/.gitkeep
 
-# Per-dataset metadata downloaded by DOWNLOAD_METADATA, and the annotation it
-# publishes alongside; the curated ground-truth files above it are tracked
+# Per-dataset metadata downloaded by DOWNLOAD_METADATA
 data/metadata/*/
-data/metadata/Human.GRCh38.p13.annot.tsv
-
-/.quarto/

@@ -1,0 +1,44 @@
+nextflow_process {
+
+    name "Test Process EXTRACT_ARCHS4_COUNTS"
+    script "../modules/extract_archs4_counts.nf"
+    process "EXTRACT_ARCHS4_COUNTS"
+
+    test("Should write Entrez counts for series in ARCHS4 and skip the rest") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_archs4/accessions.txt")
+                input[1] = file("${projectDir}/tests/data/mock_archs4/mock_archs4.h5")
+                input[2] = file("${projectDir}/tests/data/mock_archs4/Homo_sapiens.GRCh38.107.entrez.tsv.gz")
+                input[3] = file("${projectDir}/tests/data/mock_archs4/genes.json")
+                input[4] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def counts = path(process.out.count_files[0]).linesGzip
+            def mapping = path(process.out.mapping[0]).readLines()
+            assertAll(
+                { assert process.success },
+                { assert process.out.count_files.size() == 1 },
+                { assert file(process.out.count_files[0]).name == "GSE56882_archs4_counts.tsv.gz" },
+                { assert counts[0] == "GeneID\tGSM1370584\tGSM1370585\tGSM1370586\tGSM1370587" },
+                { assert counts.size() == 49 },
+                // two Ensembl IDs share Entrez 83858, so its counts are summed
+                { assert counts.contains("83858\t526\t732\t658\t618") },
+                // an Ensembl ID linked to PRDM16 and a made-up lncRNA goes to PRDM16 only
+                { assert counts.contains("63976\t0\t0\t2\t2") },
+                { assert !counts.any { it.startsWith("999999999\t") } },
+                // one row per ARCHS4 gene, recording how it was mapped
+                { assert mapping[0] == "ensembl_gene\tsymbol\tlinked_entrez\tentrez\tentrez_symbol\tstatus" },
+                { assert mapping.size() == 51 },
+                { assert mapping.contains("ENSG00000999999\tATAD3B\t83858\t83858\tATAD3B\tsummed") },
+                { assert mapping.contains("ENSG00000999998\tPRDM16\t63976,999999999\t63976\tPRDM16\tsummed") },
+                { assert mapping.count { it.endsWith("\tkept") } == 46 }
+            )
+        }
+    }
+}

@@ -13,17 +13,20 @@ process NORMALISE_CELLLINES {
 
     script:
     def outdir = "cellline_${results_dir.name}"
+    // Outside work/ so partial output survives a killed run
+    def ckptdir = "${params.cellline_checkpoint_dir}/${outdir}"
     """
     export PYTHONNOUSERSITE=1
     # \$HOME is read-only inside the container, so send pystow/bioregistry writes elsewhere
     export HOME=\$PWD
     export PYSTOW_HOME=\$PWD/.pystow
 
-    mkdir -p ${outdir}
+    mkdir -p ${outdir} ${ckptdir}
 
     python ${projectDir}/scripts/normalise_celllines.py \
         --input-dir ${results_dir} \
         --output-dir ${outdir} \
+        --checkpoint-dir ${ckptdir} \
         --ontologies ${params.cellline_ontologies} \
         --cache-folder .cache \
         --min-score ${params.cellline_min_score} \

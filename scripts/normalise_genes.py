@@ -1,16 +1,18 @@
 import os
+import sys
 import re
 import csv
 import argparse
-import pickle
 from pathlib import Path
 from typing import List, Dict, Optional
 from datasets import load_from_disk
-from rapidfuzz import process, fuzz
 
 from unsloth import FastModel
 from unsloth.chat_templates import get_chat_template
 from transformers import AutoTokenizer, GenerationMixin
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gene_lookup import OfflineGeneDB, TargetRules
 
 # Argument parsing
 parser = argparse.ArgumentParser(description="Normalize gene symbols using offline database with Unsloth LLM.")
@@ -18,6 +20,8 @@ parser.add_argument("-i", "--input-dir", type=str, required=True)
 parser.add_argument("-o", "--output-dir", type=str, required=True)
 parser.add_argument("-m", "--model", type=str, required=True)
 parser.add_argument("--gene-db", type=str, default="gene_database")
+parser.add_argument("--target-refs", type=str, default="target_refs",
+                    help="HGNC, miRBase and circBase files from DOWNLOAD_TARGET_REFS")
 parser.add_argument("--dataset-path", type=str, default="training_huggingface_withdetail")
 parser.add_argument("--top-k", type=int, default=5)
 parser.add_argument("--load-in-4bit", type=str, default="yes", choices=["yes", "no"])
@@ -30,46 +34,6 @@ def patched_f(self, generation_config, model_kwargs, assistant_model, batch_size
     generation_config.cache_implementation = 'dynamic'
     return original_f(self, generation_config, model_kwargs, assistant_model, batch_size, max_cache_length, device)
 GenerationMixin._prepare_cache_for_generation = patched_f
-
-
-# Offline Gene Database
-class OfflineGeneDB:
-    def __init__(self, db_path: str):
-        db_path = Path(db_path)
-        print("Loading gene database...")
-        with open(db_path / "genes.pkl", "rb") as f:
-            self.genes = pickle.load(f)
-        with open(db_path / "symbol_lookup.pkl", "rb") as f:
-            self.symbol_lookup = pickle.load(f)
-
-        self.synonym_map = {}
-        for gene in self.genes:
-            for syn in gene.get("synonyms", []):
-                if syn:
-                    self.synonym_map[syn] = gene
-        print(f"Loaded {len(self.genes)} genes with {len(self.symbol_lookup)} symbols and {len(self.synonym_map)} synonyms")
-
-    def direct_lookup(self, symbol: str) -> Optional[Dict]:
-        return self.symbol_lookup.get(symbol.upper())
-
-    def fuzzy_lookup(self, query: str, limit: int = 5, score_cutoff: int = 70) -> List[Dict]:
-        matches = process.extract(query, self.synonym_map.keys(), scorer=fuzz.token_set_ratio, limit=limit, score_cutoff=score_cutoff)
-        results = []
-        for match, score, _ in matches:
-            gene = self.synonym_map[match].copy()
-            gene["match_type"] = "fuzzy_synonym"
-            gene["matched_synonym"] = match
-            results.append(gene)
-        return results
-
-    def search(self, query: str, top_k: int = 5) -> List[Dict]:
-        gene = self.direct_lookup(query)
-        if gene:
-            gene = gene.copy()
-            gene["match_type"] = "exact_symbol"
-            return [gene]
-        fuzzy_hits = self.fuzzy_lookup(query, limit=top_k)
-        return fuzzy_hits or []
 
 
 # GEO Metadata Extractor
@@ -249,9 +213,61 @@ REASONING: [brief reasoning mentioning if found as synonym or contextually relat
         return symbol, reasoning
 
 
+# One gene name
+TARGET_COLS = ["target_id", "entrez_id", "biotype", "host_gene"]
+
+
+def normalise_one(original_gene, gene_db, rules, normalizer, geo_metadata):
+    known = rules.known_name(original_gene, (geo_metadata or {}).get("table", ""))
+    if known:
+        return known
+
+    # circRNA and miRNA rules first, as names like MIR16 are also gene aliases
+    for rule in (rules.circrna, rules.mirna):
+        result = rule(original_gene)
+        if result:
+            return result
+
+    direct_match = gene_db.direct_lookup(original_gene)
+    if direct_match:
+        return {"normalized_gene": direct_match["symbol"], "method": "direct",
+                "reasoning": "Exact match in database", "host_gene": "",
+                **rules.annotate(direct_match["symbol"], direct_match["gene_id"])}
+
+    result = rules.id_pattern(original_gene)
+    if result:
+        return result
+
+    result = rules.approved_name(original_gene)
+    if result:
+        return result
+
+    candidates = gene_db.fuzzy_lookup(original_gene, limit=args.top_k)
+    if not candidates:
+        alias = rules.unique_alias(original_gene)
+        if alias:
+            return alias
+        return {"normalized_gene": original_gene, "method": "unmatched",
+                "reasoning": "No candidates found", "target_id": "", "entrez_id": "",
+                "biotype": "", "host_gene": ""}
+
+    normalized, reasoning = normalizer.normalize_gene(original_gene, candidates, geo_metadata)
+    chosen = next((g for g in candidates if g["symbol"].upper() == normalized), None)
+    if chosen:
+        normalized = chosen["symbol"]
+    target = rules.annotate(normalized, chosen["gene_id"] if chosen else None)
+    if not target["target_id"]:
+        alias = rules.unique_alias(original_gene)
+        if alias:
+            return alias
+    return {"normalized_gene": normalized, "method": "llm", "reasoning": reasoning,
+            "host_gene": "", **target}
+
+
 # Main normalization pipeline
 def normalize_tsv_files():
     gene_db = OfflineGeneDB(args.gene_db)
+    rules = TargetRules(args.target_refs)
     geo_extractor = GEOMetadataExtractor(args.dataset_path)
     normalizer = GeneNormalizer(args.model, args.load_in_4bit)
 
@@ -285,47 +301,29 @@ def normalize_tsv_files():
                 continue
             seen_rows.add(row_key)
 
-            direct_match = gene_db.direct_lookup(original_gene)
-            if direct_match:
-                row["normalized_gene"] = direct_match["symbol"]
-                row["normalization_method"] = "direct"
-                row["normalization_reasoning"] = "Exact match in database"
-                normalized_rows.append(row)
-                all_normalizations.append({
-                    "file": tsv_file.name,
-                    "original": original_gene,
-                    "normalized": direct_match["symbol"],
-                    "method": "direct",
-                    "reasoning": "Exact match in database"
-                })
-                continue
-
-            candidates = gene_db.search(f"{original_gene} gene human", top_k=args.top_k)
-            if not candidates:
-                row["normalized_gene"] = original_gene
-                row["normalization_method"] = "none"
-                row["normalization_reasoning"] = "No candidates found"
-                normalized_rows.append(row)
-                continue
-
-            normalized, reasoning = normalizer.normalize_gene(original_gene, candidates, geo_metadata)
-            row["normalized_gene"] = normalized
-            row["normalization_method"] = "llm"
-            row["normalization_reasoning"] = reasoning
+            result = normalise_one(original_gene, gene_db, rules, normalizer, geo_metadata)
+            row["normalized_gene"] = result["normalized_gene"]
+            row["normalization_method"] = result["method"]
+            row["normalization_reasoning"] = result["reasoning"]
+            row["pert_name_original"] = original_gene
+            for col in TARGET_COLS:
+                row[col] = result.get(col, "")
             normalized_rows.append(row)
             all_normalizations.append({
                 "file": tsv_file.name,
                 "original": original_gene,
-                "normalized": normalized,
-                "method": "llm",
-                "reasoning": reasoning
+                "normalized": result["normalized_gene"],
+                "method": result["method"],
+                "reasoning": result["reasoning"],
+                **{col: row[col] for col in TARGET_COLS},
             })
 
         # Write normalized TSV
         output_file = Path(args.output_dir) / f"normalized_{tsv_file.name}"
         with open(output_file, "w", newline="", encoding="utf-8") as f:
             fieldnames = ["cell_line", "pert_type", "perturbed_gene", "normalized_gene",
-                          "normalization_method", "normalization_reasoning", "control", "case"]
+                          "normalization_method", "normalization_reasoning", "control", "case",
+                          "pert_name_original", *TARGET_COLS]
             writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter="\t")
             writer.writeheader()
             writer.writerows(normalized_rows)
@@ -334,7 +332,7 @@ def normalize_tsv_files():
     # Write full log
     log_file = Path(args.output_dir) / "normalization_log.txt"
     with open(log_file, "w", newline="", encoding="utf-8") as f:
-        fieldnames = ["file", "original", "normalized", "method", "reasoning"]
+        fieldnames = ["file", "original", "normalized", "method", "reasoning", *TARGET_COLS]
         writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter="\t")
         writer.writeheader()
         writer.writerows(all_normalizations)

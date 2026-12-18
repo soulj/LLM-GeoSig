@@ -1,7 +1,6 @@
 process DOWNLOAD_MODEL {
     tag "$model"
-    // storeDir skips the download when the model is already here, so it survives
-    // across runs even without -resume.
+    // storeDir skips the download if the model is already here
     storeDir "${params.models_dir}"
 
     input:

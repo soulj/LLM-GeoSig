@@ -1,0 +1,14 @@
+Bootstrap: docker
+From: rocker/rstudio:4.4
+
+%files
+    ./install/* install/
+
+%post
+apt-get update &&
+apt-get -y install --no-install-recommends git bzip2 libglpk-dev libjpeg-dev libz-dev libxt-dev libtiff5-dev libbz2-dev libfontconfig1-dev libssl-dev libxml2-dev make cmake pandoc libcurl4-openssl-dev && rm -rf /var/lib/apt/lists/*
+
+#install the R libraries needed
+Rscript ./install/install.R
+
+

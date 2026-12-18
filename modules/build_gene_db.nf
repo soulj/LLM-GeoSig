@@ -2,8 +2,7 @@ process BUILD_GENE_DATABASE {
 
     tag "build_gene_db"
 
-    // Publishing to the parent puts the built directory at params.norm_db itself,
-    // which is where NORMALISE_GENES looks for it.
+    // Publish to the parent so the directory lands at params.norm_db
     publishDir "${file(params.norm_db).parent}", mode: 'copy'
 
     input:

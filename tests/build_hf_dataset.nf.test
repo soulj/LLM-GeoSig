@@ -27,9 +27,9 @@ nextflow_process {
         then {
 
         assert process.success
-    
+
     def (dataset, outdir) = process.out.hf_dataset[0]
-    
+
     assert dataset == "gene_perturbation_training"
     assert path(outdir).exists()
     assert path(outdir).list().size() > 0
@@ -44,8 +44,7 @@ nextflow_process {
 
             process {
                 """
-                // Only the name "training" makes the module pass --training,
-                // which is what splits the dataset into train/validation.
+                // Only the name "training" triggers the train/validation split
                 input[0] = [
                     "training",
                     file("${projectDir}/tests/data/metadata_training"),

@@ -273,5 +273,5 @@ nextflow_workflow {
             assert entry[2] != null
             assert entry[2].toString().endsWith("mini_groundtruth.txt")
         }
-    } 
+    }
 }

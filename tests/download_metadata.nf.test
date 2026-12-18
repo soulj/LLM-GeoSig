@@ -24,7 +24,7 @@ nextflow_process {
 	    assert process.success
 
 	    def outdirPath = process.out.metadata[0][1]
-	    
+
 	    assert file(outdirPath).exists()
 
 	    assert file(outdirPath).name == "training"

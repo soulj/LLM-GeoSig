@@ -1,2 +1,0 @@
-cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	control	case	cell_line_efo_id	cell_line_efo_label
-MCF7	knockdown	TARBP2	TARBP2	direct	GSM5	GSM7		

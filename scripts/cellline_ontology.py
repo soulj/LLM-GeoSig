@@ -1,19 +1,9 @@
 #!/usr/bin/env python
 """
-Shared ontology helpers for the cell-line normalisation stages.
+Ontology helpers for cell-line normalisation.
 
-The text2term default mappers score against *every* branch of EFO (proteins,
-diseases, assays, phenotypes ...), so a lexically perfect hit on the wrong kind
-of entity (e.g. "PC9" -> PCSK9 protein at score 1.0) can out-rank the correct
-cell class and be auto-accepted. This module restricts matching to the
-cell-relevant branches and tags every term with its kind, so the normaliser can
-
-  * match exact synonyms first (highest precision),
-  * keep only cell-line / cell-type / tissue candidates,
-  * hand the LLM a clean, kind-labelled candidate list.
-
-It depends only on the standard library + the pickled cache text2term already
-writes, so it imports cleanly in both the text2term and the LLM containers.
+Restricts matching to cell-line, cell-type and tissue terms, since text2term otherwise
+scores every EFO branch (e.g. "PC9" -> PCSK9 protein at 1.0).
 """
 import os
 import re
@@ -25,9 +15,7 @@ _CURIE_RE = re.compile(r"[/#]([A-Za-z]+)_([0-9A-Za-z]+)$")
 
 
 def iri_to_curie(iri: str) -> str:
-    """http://purl.obolibrary.org/obo/CL_0000057 -> CL:0000057 ;
-    http://www.ebi.ac.uk/efo/EFO_0002824 -> EFO:0002824 ;
-    .../CVCL_S151 -> CVCL:S151 (Cellosaurus locals may contain letters)."""
+    """.../obo/CL_0000057 -> CL:0000057, .../CVCL_S151 -> CVCL:S151."""
     m = _CURIE_RE.search(iri or "")
     return f"{m.group(1)}:{m.group(2)}" if m else (iri or "")
 
@@ -44,8 +32,7 @@ def norm(s) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-# Descriptors that mean "this is a malignancy", used to stop a cancer phrase
-# with no specifically-named line from being mapped onto a benign cell type.
+# Stops a cancer phrase with no named line mapping onto a benign cell type
 MALIGNANT_RE = re.compile(
     r"cancer|tumou?r|carcinoma|sarcoma|glioma|glioblastoma|leukemi|leukaemi|"
     r"lymphoma|melanoma|adenocarcinoma|neoplas|blastoma|mesothelioma|"
@@ -56,24 +43,17 @@ def is_malignant(term: str) -> bool:
     return bool(MALIGNANT_RE.search(term or ""))
 
 
-# Missing-value / non-informative annotations that must never resolve to a term.
-# Cellosaurus contains real lines literally named "NA", "B", etc., so these
-# common junk markers would otherwise mis-map to a random cell line.
+# Cellosaurus has lines named "NA", "B" etc., so these must never resolve
 NOISE_TERMS = {
     "na", "nan", "none", "null", "notapplicable", "notavailable", "unknown",
     "control", "ctrl", "normal", "wildtype", "wt", "untreated", "mock",
     "parental", "cell", "cells", "other", "mixed", "pooled", "empty", "blank",
 }
 
-# Below this normalised length an exact key is too ambiguous to trust (1-2 char
-# Cellosaurus names/synonyms collide with common tokens like "B", "T", "NA").
+# Shorter exact keys collide with tokens like "B", "T", "NA"
 MIN_EXACT_KEY_LEN = 3
 
-# A short (<= 3 char) exact match that exists *only* in Cellosaurus is often an
-# accession-name collision with a generic abbreviation (e.g. "CAF" = cancer-
-# associated fibroblast vs the CVCL_R883 line, "HEK" vs HEK293). Don't auto-
-# accept those -- route them to the LLM (seeded with the exact hit) so the GEO
-# context decides. Curated EFO/CL labels of any length are still auto-accepted.
+# Short Cellosaurus-only matches often collide with abbreviations ("CAF"), so send them to the LLM
 CVCL_MIN_AUTOACCEPT_LEN = 4
 
 
@@ -87,9 +67,7 @@ _SUFFIX_RE = re.compile(
 
 
 def source_variants(term: str):
-    """Ordered candidate strings to try for an exact-synonym lookup, most
-    specific first. Covers the transforms text2term's fuzzy mappers miss:
-    trailing 'cells/line', plural, and the NCI-H prefix abbreviation."""
+    """Candidate strings for an exact-synonym lookup, most specific first."""
     seen = []
 
     def add(x):
@@ -110,7 +88,7 @@ def source_variants(term: str):
     return seen
 
 
-# Ontology loading + kind classification
+# Ontology loading and kind classification
 def load_ontology(cache_folder: str, acronym: str):
     """Return the {iri: OntologyTerm} dict text2term pickles, or {} if absent."""
     path = os.path.join(cache_folder, acronym, f"{acronym}-term-details.pickle")
@@ -135,7 +113,6 @@ class OntologyIndex:
         self.id2kind = {}
         self.grouping = set()           # curies that are non-leaf grouping nodes
 
-    # -- kind via prefix + transitive parent-label closure --
     def _ancestor_labels(self, iri, _depth=0, _seen=None):
         if _seen is None:
             _seen = set()
@@ -211,11 +188,8 @@ class OntologyIndex:
     def allowed_curies(self):
         return set(self.id2kind)
 
-    # -- exact-synonym lookup with malignancy guard --
     def is_precise_for_malignant(self, curie, kind):
-        """A malignant source phrase may only resolve to a specifically-named
-        cell line -- not a benign cell type/tissue, and not a generic grouping
-        node like 'ovarian cancer cell lines'."""
+        """A malignant phrase may only resolve to a named, non-grouping cell line."""
         return kind == CELL_LINE_KIND and curie not in self.grouping
 
     def exact_lookup(self, term: str):
@@ -242,9 +216,7 @@ def load_index(cache_folder: str, acronyms):
     return idx.build()
 
 
-# IRI prefixes that isolate the cell-relevant obo branches for text2term's
-# base_iris restriction. EFO_ is intentionally included but post-filtered by
-# kind (its namespace also holds diseases/assays/phenotypes).
+# EFO_ also holds diseases and assays, so its terms are filtered by kind afterwards
 CELL_BASE_IRIS = (
     "http://purl.obolibrary.org/obo/CL_",
     "http://purl.obolibrary.org/obo/CLO_",

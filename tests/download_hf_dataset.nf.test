@@ -17,13 +17,13 @@ nextflow_process {
 	then {
 		assert process.success
 
-		def outputTuple = process.out[0].get(0) 
+		def outputTuple = process.out[0].get(0)
 		def name        = outputTuple[0]
 		def outdirPath  = outputTuple[1]
 
 		assert name == "awesome_prompts"
 		assert file(outdirPath).exists()
 	}
-    
+
     }
 }

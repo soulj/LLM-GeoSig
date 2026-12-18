@@ -1,0 +1,2 @@
+gse	gpl	maker	n_samples	n_without_raw	reason
+GSE88895	GPL10558	series matrix	4	6	no ILMN_ probes or signal columns in the non-normalised file

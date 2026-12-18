@@ -2,6 +2,8 @@ import os
 import re
 import csv
 import argparse
+import time
+import torch
 from datasets import load_from_disk, load_dataset, Dataset, DatasetDict
 from unsloth import FastModel
 from unsloth.chat_templates import get_chat_template, standardize_data_formats
@@ -20,6 +22,7 @@ parser.add_argument("--batch-size", type=int, default=1, help="Batch size for in
 parser.add_argument("--load-in-4bit", type=str, default="yes", choices=["yes","no"], help="Load model in 4bit quantization")
 parser.add_argument("--keep-title", action="store_true", help="Keep '# title:' lines in user messages (default removes them)")
 parser.add_argument("--keep-summary", action="store_true", help="Keep '# summary:' lines in user messages (default removes them)")
+parser.add_argument("--token-cap", type=int, default=None, help="Override the per-model default (12000; 3000 for phi-4), e.g. for the accession-only probe")
 parser.add_argument("--output-dir", type=str, default="validation_results", help="Directory where validation results (TSV + raw) will be saved")
 args = parser.parse_args()
 
@@ -103,6 +106,7 @@ def pick_template(model_name: str) -> str:
     elif "phi-4" in lname:
         return MODEL_TEMPLATES["phi-4"]
     elif "qwen3" in lname:
+        # Renders the prompt the same as the "qwen3-instruct" template used in training
         return MODEL_TEMPLATES["qwen3"]
     elif "gemma-3" in lname:
         return MODEL_TEMPLATES["gemma-3"]
@@ -198,6 +202,9 @@ if "phi-4" in model_name_lower:
     max_new_tokens = 3000
 else:
     max_new_tokens = 12000
+if args.token_cap:
+    max_new_tokens = args.token_cap
+print(f"max_new_tokens = {max_new_tokens}")
 
 
 generation_kwargs = {
@@ -238,6 +245,10 @@ def generate_batch(batch):
     print(f"Input shape: {inputs['input_ids'].shape}")
     inputs = {k: v.to(model.device) for k, v in inputs.items()}
 
+    # Time generation only (not tokenisation/decoding); sync so the GPU work is counted
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    t0 = time.perf_counter()
     outputs = model.generate(
         **inputs,
         max_new_tokens=generation_kwargs["max_new_tokens"],
@@ -246,14 +257,24 @@ def generate_batch(batch):
         top_p=generation_kwargs["top_p"],
         repetition_penalty=generation_kwargs["repetition_penalty"],
     )
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    gen_seconds = time.perf_counter() - t0
 
     # Detect if it's a Magistral model
     is_magistral = "magistral" in args.model.lower()
 
     texts = []
+    input_tokens = inputs["attention_mask"].sum(dim=1).tolist()
+    output_tokens = []
+    # Gemma-3 etc. load a processor that wraps the tokenizer
+    pad_id = getattr(tokenizer, "pad_token_id", None)
+    if pad_id is None:
+        pad_id = getattr(getattr(tokenizer, "tokenizer", None), "pad_token_id", None)
     for i, output_ids in enumerate(outputs):
         prompt_len = len(inputs["input_ids"][i])
         generated_ids = output_ids[prompt_len:]
+        output_tokens.append(int((generated_ids != pad_id).sum()) if pad_id is not None else len(generated_ids))
 
         # Use skip_special_tokens=False if Magistral, True otherwise
         text = tokenizer.decode(generated_ids, skip_special_tokens=not is_magistral)
@@ -263,7 +284,13 @@ def generate_batch(batch):
             text = text.replace("</s>", "")
 
         texts.append(text)
-    return {"raw_output": texts}
+    # With batch_size > 1 the time is for the whole batch, repeated on each row
+    return {
+        "raw_output": texts,
+        "gen_seconds": [gen_seconds] * len(texts),
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+    }
 
 # Run inference
 eval_dataset = eval_dataset.map(generate_batch, batched=True, batch_size=args.batch_size)
@@ -287,6 +314,14 @@ if keep_flags:
     flag_suffix = "_" + "_".join(keep_flags)
 
 
+# Not .tsv so the normalisation steps don't read it as predictions
+device_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+timings_path = os.path.join(result_dir, "inference_timings.txt")
+timings_f = open(timings_path, "w", newline="", encoding="utf-8")
+timings_writer = csv.writer(timings_f, delimiter="\t")
+timings_writer.writerow(["accession", "model", "device", "batch_size",
+                         "gen_seconds", "input_tokens", "output_tokens", "output_tokens_per_sec"])
+
 for i, record in enumerate(eval_dataset):
     output_text = record["raw_output"]
     if isinstance(output_text, list):
@@ -294,6 +329,10 @@ for i, record in enumerate(eval_dataset):
 
     # Save raw (unmodified) LLM output before stripping <think> blocks
     accession = record.get("metadata", {}).get("accession", f"sample{i}")
+    secs = record["gen_seconds"]
+    timings_writer.writerow([accession, safe_model_name, device_name, args.batch_size,
+                             f"{secs:.3f}", record["input_tokens"], record["output_tokens"],
+                             f"{record['output_tokens'] / secs:.2f}" if secs > 0 else "NA"])
 
     # Include flag suffix in filenames
     outpath = os.path.join(result_dir, f"{accession}_{safe_model_name}{flag_suffix}.tsv")
@@ -320,3 +359,6 @@ for i, record in enumerate(eval_dataset):
                 ",".join(group["case"])
             ])
     print(f"Saved {len(pred_groups)} parsed groups to {outpath}")
+
+timings_f.close()
+print(f"Saved inference timings to {timings_path}")

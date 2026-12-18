@@ -1,0 +1,214 @@
+nextflow_process {
+
+    name "Test Process NORMALISE_ARRAY"
+    script "../modules/normalise_array.nf"
+    process "NORMALISE_ARRAY"
+
+    // Fixtures are real GEO files cut down by tests/data/mock_array
+
+    test("Should normalise Affymetrix CEL files and map probes to Entrez") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE11855")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def expr = path(out["GSE11855_array.tsv.gz"]).linesGzip
+            def probes = path(out["GSE11855_array_probes.tsv.gz"]).linesGzip.collect { it.split("\t") }
+            def json = path(out["GSE11855_array.json"]).json
+            assertAll(
+                { assert process.success },
+                { assert expr[0] == "GeneID\tGSM299436\tGSM299437\tGSM299438\tGSM299439" },
+                { assert json.status == "normalised" },
+                { assert json.chip == "HG-U133A" },
+                { assert json.method == "affy::rma" },
+                { assert json.n_genes == expr.size() - 1 },
+                { assert json.n_genes == 271 },
+                // multi-gene probe sets and the lower-mean duplicate are dropped
+                { assert probes.any { it[4] == "several genes" } },
+                { assert probes.any { it[4] == "lower-mean duplicate" } }
+            )
+        }
+    }
+
+    test("Should normalise one-colour Agilent files") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE102110")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def expr = path(out["GSE102110_array.tsv.gz"]).linesGzip
+            def json = path(out["GSE102110_array.json"]).json
+            assertAll(
+                { assert process.success },
+                { assert expr[0] == "GeneID\tGSM2724007\tGSM2724008\tGSM2724009\tGSM2724010" },
+                { assert json.status == "normalised" },
+                { assert json.chip == "039494" },
+                // the median signal is read, as limma's source = "agilent" does
+                { assert json.method == "limma::read.maimages(gMedianSignal, gBGMedianSignal), normexp, quantile, avereps" },
+                { assert json.n_genes == 190 }
+            )
+        }
+    }
+
+    test("Should find the Agilent design in the slide barcode when the grid was made from the scan") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE102110_scanner_grid")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def json = path(out["GSE102110_array.json"]).json
+            assertAll(
+                { assert process.success },
+                { assert json.status == "normalised" },
+                { assert json.chip == "039494" },
+                { assert json.n_genes == 190 }
+            )
+        }
+    }
+
+    test("Should normalise Illumina and match columns to GSMs") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE103656")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def expr = path(out["GSE103656_array.tsv.gz"]).linesGzip
+            def json = path(out["GSE103656_array.json"]).json
+            assertAll(
+                { assert process.success },
+                { assert expr[0] == "GeneID\tGSM2777887\tGSM2777888\tGSM2777889\tGSM2777890" },
+                { assert json.status == "normalised" },
+                { assert json.method == "limma::neqc with detection p-values" },
+                { assert json.column_matching.n_by_label == 4 },
+                { assert json.column_matching.n_by_correlation == 4 },
+                { assert json.n_genes == 1103 }
+            )
+        }
+    }
+
+    test("Should normalise per-sample Illumina files and translate their old probe IDs") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE20613")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def expr = path(out["GSE20613_array.tsv.gz"]).linesGzip
+            def json = path(out["GSE20613_array.json"]).json
+            assertAll(
+                { assert process.success },
+                // samples come from the file names, so no column matching
+                { assert expr[0] == "GeneID\tGSM517848\tGSM517849\tGSM517850\tGSM517851" },
+                { assert json.status == "normalised" },
+                { assert json.method == "limma::neqc with detection p-values" },
+                { assert json.column_matching.n_by_filename == 4 },
+                // BeadStudio 3 TargetIDs (ILMN_10000 style) only reach the probe map through the array address
+                { assert json.probe_ids == "TargetIDs translated to GPL6102 IDs through Array_Address_Id" },
+                { assert json.n_genes == 307 }
+            )
+        }
+    }
+
+    test("Should normalise the series matrix of a series without usable raw files") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE88895")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def out = process.out.array_files[0].collectEntries { [file(it).name, it] }
+            def expr = path(out["GSE88895_array.tsv.gz"]).linesGzip
+            def json = path(out["GSE88895_array.json"]).json
+            assertAll(
+                { assert process.success },
+                // the matrix columns are GSMs already
+                { assert expr[0] == "GeneID\tGSM2354033\tGSM2354034\tGSM2354035\tGSM2354036" },
+                { assert json.status == "normalised" },
+                { assert json.maker == "series matrix" },
+                { assert json.chip == "GPL10558" },
+                { assert json.method == "GEO series matrix (submitter-processed, linear), log2, limma::normalizeBetweenArrays(method = \"quantile\")" },
+                { assert json.raw_reason == "no ILMN_ probes or signal columns in the non-normalised file" },
+                { assert json.data_processing[0].startsWith("Cubic Spline-normalized") },
+                { assert json.n_probes == 5000 },
+                { assert json.n_genes == 1103 }
+            )
+        }
+    }
+
+    test("Should skip an Illumina series whose labels and data disagree and whose series matrix is too small") {
+
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/tests/data/mock_array/GSE103656_swapped")
+                input[1] = file("${projectDir}/assets/array_chips.tsv")
+                input[2] = file("${projectDir}/tests/data/mock_array/probe_map.tsv.gz")
+                input[3] = "${outputDir}/counts"
+                """
+            }
+        }
+
+        then {
+            def files = process.out.array_files.flatten()
+            assertAll(
+                { assert process.success },
+                { assert files.size() == 1 },
+                { assert path(files[0]).json.status == "skipped" },
+                // the series matrix it falls back on is cut down to 1,200 probes, too few to use
+                { assert path(files[0]).json.reason == "fewer than 5000 probes with values in the series matrix" },
+                { assert path(files[0]).json.raw_reason == "column labels and series matrix disagree" }
+            )
+        }
+    }
+}

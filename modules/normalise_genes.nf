@@ -8,6 +8,7 @@ process NORMALISE_GENES {
     tuple path(results_dir), path(model), path(dataset), val(dataset_name), val(ground_truth)
     path normalisation_model, stageAs: 'staged_norm_model/*'
     path gene_db
+    path target_refs
     val top_k
 
     output:
@@ -46,6 +47,7 @@ process NORMALISE_GENES {
         --output-dir $outdir \
         --model "${normalisation_model}" \
         --gene-db ${gene_db} \
+        --target-refs ${target_refs} \
         --dataset-path ${dataset} \
         --top-k ${top_k} \
         --load-in-4bit "${load_in_4bit}"

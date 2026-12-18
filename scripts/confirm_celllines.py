@@ -1,29 +1,27 @@
 #!/usr/bin/env python
 """
-Stage 2 of cell-line normalisation: confirm text2term's sub-threshold candidates
-with the local LLM, mirroring the gene-normalisation disambiguation step.
+Confirm text2term's sub-threshold cell-line candidates with the local LLM.
 
-Reads the `_cellline_candidates.json` emitted by normalise_celllines.py. For each
-term left as "pending_llm", it asks the local model to pick the single best EFO
-candidate (or reject them all), optionally using the GEO experiment title/summary
-as context. High-confidence terms already resolved by text2term are passed through
-untouched.
-
-Cheap no-op: if there are no pending terms, the model is never loaded and the
-TSVs are copied through unchanged.
+The model is only loaded if some term is still pending.
 """
 import os
 import re
 import csv
 import json
 import glob
+import sys
 import argparse
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checkpoint import Checkpoint
+
 CANDIDATES_FILE = "_cellline_candidates.json"
+LOG_FILE = "cellline_normalization_log.tsv"
+DECISIONS_LOG = "_llm_decisions.jsonl"
 
 # CURIEs that live in EFO once cell lines / cell types / tissues are imported.
 EFO_ID_RE = re.compile(r"\b(?:EFO|CL|UBERON|BTO|CVCL)[:_][0-9A-Za-z]+\b")
@@ -39,10 +37,14 @@ def parse_args():
     p.add_argument("--load-in-4bit", default="yes", choices=["yes", "no"])
     p.add_argument("--confirm", default="yes", choices=["yes", "no"],
                    help="If 'no', skip the LLM and pass TSVs through unchanged")
+    p.add_argument("--checkpoint-dir", default="",
+                   help="Persistent dir for incremental output + restart state. Each LLM "
+                        "decision is appended there as it is made, so a killed run resumes "
+                        "instead of re-querying the model; empty disables checkpointing.")
     return p.parse_args()
 
 
-# GEO metadata (optional context) -- same extraction as normalise_genes.py
+# GEO metadata, used as context
 class GEOMetadataExtractor:
     def __init__(self, dataset_path: str):
         from datasets import load_from_disk
@@ -81,7 +83,7 @@ class GEOMetadataExtractor:
                 "summary": summary.group(1).strip() if summary else ""}
 
 
-# Local LLM confirmer -- model loading mirrors GeneNormalizer in normalise_genes.py
+# Local LLM confirmer
 class CellLineConfirmer:
     def __init__(self, model_path: str, load_in_4bit: str = "yes"):
         from unsloth import FastModel
@@ -207,6 +209,7 @@ def main():
     args = parse_args()
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    ckpt = Checkpoint(args.checkpoint_dir, out_dir)
 
     cand_path = Path(args.input_dir) / CANDIDATES_FILE
     pending = {}
@@ -216,13 +219,14 @@ def main():
 
     frames = _load_frames(args.input_dir, args.column)
 
-    # Fast path: confirmation disabled or nothing to confirm -> copy TSVs through,
-    # never load the model.
+    # Nothing to confirm, so copy the TSVs through
     if args.confirm == "no" or not pending:
         reason = "confirmation disabled" if args.confirm == "no" else "no pending terms"
         print(f"{reason.capitalize()}; passing TSVs through unchanged (model not loaded).")
         for f, df in frames.items():
-            df.to_csv(out_dir / Path(f).name, sep="\t", index=False)
+            name = Path(f).name
+            if not ckpt.restore(name):
+                ckpt.emit_df(df, name, sep="\t", index=False)
         return
 
     print(f"{len(pending)} term(s) pending LLM confirmation.")
@@ -237,30 +241,50 @@ def main():
             if v in pending and v not in term_file:
                 term_file[v] = Path(f).name
 
-    geo = None
-    if args.dataset_path:
-        try:
-            geo = GEOMetadataExtractor(args.dataset_path)
-        except Exception as e:
-            print(f"! Could not load GEO context ({e}); proceeding without it.")
+    # Decisions from an earlier run are replayed from the append log
+    decisions = {r["term"]: (r["efo_id"], r["efo_label"], r.get("kind", ""),
+                             r.get("score"), r["method"])
+                 for r in ckpt.read_jsonl(DECISIONS_LOG) if r.get("term") in pending}
+    todo = [t for t in pending if t not in decisions]
+    if decisions:
+        print(f"↺ Resuming: {len(decisions)} decision(s) replayed from "
+              f"{args.checkpoint_dir}, {len(todo)} left to confirm.")
 
-    confirmer = CellLineConfirmer(args.model, args.load_in_4bit)
+    # Only pay for the model load if there is something left to ask it.
+    if todo:
+        geo = None
+        if args.dataset_path:
+            try:
+                geo = GEOMetadataExtractor(args.dataset_path)
+            except Exception as e:
+                print(f"! Could not load GEO context ({e}); proceeding without it.")
 
-    # term -> (efo_id, efo_label, kind, score, method)
-    decisions = {}
-    for term, cands in pending.items():
-        ctx = geo.get_context(term_file.get(term, "")) if geo else None
-        choice = confirmer.confirm(term, cands, ctx)
-        if choice:
-            decisions[term] = (choice["efo_id"], choice["efo_label"],
-                               choice.get("kind", ""), choice["score"], "llm_confirmed")
-            print(f"  ✓ {term} -> {choice['efo_id']} ({choice['efo_label']})")
-        else:
-            decisions[term] = ("", "", "", None, "llm_rejected")
-            print(f"  ✗ {term} -> no confident EFO match")
+        confirmer = CellLineConfirmer(args.model, args.load_in_4bit)
 
-    # Apply decisions to the pending rows and write out
+        for i, term in enumerate(todo, 1):
+            ctx = geo.get_context(term_file.get(term, "")) if geo else None
+            choice = confirmer.confirm(term, pending[term], ctx)
+            if choice:
+                d = (choice["efo_id"], choice["efo_label"],
+                     choice.get("kind", ""), choice["score"], "llm_confirmed")
+                print(f"  [{i}/{len(todo)}] ✓ {term} -> {choice['efo_id']} ({choice['efo_label']})")
+            else:
+                d = ("", "", "", None, "llm_rejected")
+                print(f"  [{i}/{len(todo)}] ✗ {term} -> no confident EFO match")
+            decisions[term] = d
+            # Persisted before moving on, so a kill here costs one term at most.
+            ckpt.append_jsonl({"term": term, "efo_id": d[0], "efo_label": d[1],
+                               "kind": d[2], "score": d[3], "method": d[4]}, DECISIONS_LOG)
+    else:
+        print("All pending terms already confirmed; model not loaded.")
+
+    # Write only once every decision is known, so a checkpointed TSV is complete
+    n_skipped = 0
     for f, df in frames.items():
+        name = Path(f).name
+        if ckpt.restore(name):
+            n_skipped += 1
+            continue
         col = next((c for c in df.columns if c.lower() == args.column.lower()), None)
         if col is not None and "cell_line_map_method" in df.columns:
             keys = df[col].fillna("").map(str.strip)
@@ -275,11 +299,13 @@ def main():
                     df.at[idx, "cell_line_efo_kind"] = d[2]
                 df.at[idx, "cell_line_map_score"] = d[3]
                 df.at[idx, "cell_line_map_method"] = d[4]
-        df.to_csv(out_dir / Path(f).name, sep="\t", index=False)
-        print(f"✓ Wrote {Path(f).name}")
+        ckpt.emit_df(df, name, sep="\t", index=False)
+        print(f"✓ Wrote {name}")
+    if n_skipped:
+        print(f"↺ Reused {n_skipped} TSV(s) already checkpointed.")
 
     # Refresh the mapping log with the confirmed decisions
-    log_in = Path(args.input_dir) / "cellline_normalization_log.tsv"
+    log_in = Path(args.input_dir) / LOG_FILE
     if log_in.exists():
         log = pd.read_csv(log_in, sep="\t", dtype=str, keep_default_na=False)
         for i, row in log.iterrows():
@@ -290,7 +316,7 @@ def main():
                     log.at[i, "kind"] = d[2]
                 log.at[i, "score"] = "" if d[3] is None else d[3]
                 log.at[i, "method"] = d[4]
-        log.to_csv(out_dir / "cellline_normalization_log.tsv", sep="\t", index=False)
+        ckpt.emit_df(log, LOG_FILE, sep="\t", index=False)
 
     print("\n✓ Stage 2 complete.")
 

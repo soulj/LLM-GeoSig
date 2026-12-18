@@ -4,15 +4,16 @@ From: python:3.10-slim
 %post
     # Install system dependencies
     apt-get update && apt-get install -y git git-lfs procps
-    
+
     # Install huggingface-cli
     pip install --no-cache-dir \
         "huggingface_hub[cli]" \
         GEOparse \
         pandas \
+        h5py \
         humanize \
         datasets
-    
+
 %environment
     export PATH="/usr/local/bin:$PATH"
 

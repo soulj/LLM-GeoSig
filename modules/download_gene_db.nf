@@ -2,8 +2,7 @@ process DOWNLOAD_GENE_DATABASE {
 
     tag "download_gene_db"
 
-    // Publishing to the parent puts the downloaded directory at params.norm_db itself,
-    // which is where NORMALISE_GENES looks for it.
+    // Publish to the parent so the directory lands at params.norm_db
     publishDir "${file(params.norm_db).parent}", mode: 'copy'
 
     input:
@@ -14,8 +13,7 @@ process DOWNLOAD_GENE_DATABASE {
     path "${database_name}", emit: db
 
     script:
-    // The download container has no curl/unzip, so fetch and unpack with python.
-    // The zip holds a single directory, renamed here to match params.norm_db.
+    // The download container has no curl/unzip, so use python
     """
     python -c "
 import urllib.request, zipfile

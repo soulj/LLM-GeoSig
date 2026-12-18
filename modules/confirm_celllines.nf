@@ -15,6 +15,8 @@ process CONFIRM_CELLLINES {
     def model_name = confirm_model.name  // original filename, before staging
     def load_in_4bit = (model_name =~ /(?i)(magistral|20b|27b|30b)/) ? "yes" : "no"
     def outdir = "confirmed_${results_dir.name}"
+    // Outside work/ so a killed run resumes without re-querying the model
+    def ckptdir = "${params.cellline_checkpoint_dir}/${outdir}"
     """
     export TRITON_CACHE_DIR=${params.triton_cache}
     export HF_HOME=${params.hf_cache}
@@ -30,11 +32,12 @@ process CONFIRM_CELLLINES {
 
     export PYTHONNOUSERSITE=1
 
-    mkdir -p ${outdir}
+    mkdir -p ${outdir} ${ckptdir}
 
     python ${projectDir}/scripts/confirm_celllines.py \
         --input-dir ${results_dir} \
         --output-dir ${outdir} \
+        --checkpoint-dir ${ckptdir} \
         --model "${confirm_model}" \
         --dataset-path geo_dataset \
         --load-in-4bit "${load_in_4bit}" \

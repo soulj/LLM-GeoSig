@@ -1,0 +1,88 @@
+chip	reader	target	ensembl_array	annotation_db	gpl	pd_package
+HG-U133_Plus_2	affy		affy_hg_u133_plus_2		GPL570	
+HG-U133A_2	affy		affy_hg_u133a_2		GPL571	
+HG-U133A	affy		affy_hg_u133a		GPL96	
+PrimeView	affy		affy_primeview		GPL15207	
+HG_U95Av2	affy		affy_hg_u95av2		GPL8300	
+HG-Focus	affy		affy_hg_focus		GPL201	
+HT_HG-U133A	affy		affy_hg_u133a		GPL3921	
+U133AAofAv2	affy		affy_hg_u133a		GPL4685	
+HT_HG-U133_Plus_PM	affy		affy_ht_hg_u133_plus_pm		GPL13158	
+HG-U219	affy				GPL13667	
+HuGene-1_0-st-v1	oligo	core	affy_hugene_1_0_st_v1		GPL6244	
+HuGene-1_1-st-v1	oligo	core	affy_hugene_1_0_st_v1		GPL11532	
+HuGene-2_0-st	oligo	core	affy_hugene_2_0_st_v1		GPL17692	
+HuGene-2_0-st-v1	oligo	core	affy_hugene_2_0_st_v1		GPL17692	pd.hugene.2.0.st
+HuGene-2_1-st	oligo	core	affy_hugene_2_1_st_v1		GPL17692	
+HuEx-1_0-st-v2	oligo	probeset	affy_huex_1_0_st_v2			
+HuEx-1_0-st-v1	oligo	probeset	affy_huex_1_0_st_v2			pd.huex.1.0.st.v2
+HTA-2_0	oligo	core		hta20transcriptcluster.db		
+Clariom_S_Human	oligo			clariomshumantranscriptcluster.db		
+Clariom_S_Human_HT	oligo			clariomshumanhttranscriptcluster.db		
+Clariom_D_Human	oligo			clariomdhumantranscriptcluster.db		
+012391	agilent		agilent_gpl6848		GPL6848	
+014850	agilent		agilent_wholegenome_4x44k_v1		GPL6480	
+026652	agilent		agilent_wholegenome_4x44k_v2		GPL13497	
+028004	agilent		agilent_sureprint_g3_ge_8x60k		GPL14550	
+039494	agilent		agilent_sureprint_g3_ge_8x60k_v2		GPL17077	
+072363	agilent		agilent_sureprint_g3_ge_8x60k_v2		GPL21185	
+052909	agilent		agilent_gpl19072			
+079407	agilent		agilent_gpl26966			
+067406	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966		GPL20115	
+048908	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+076500	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+023043	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+041648	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966		GPL20604	
+050524	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+032034	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+027516	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+028680	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+028679	agilent		agilent_sureprint_g3_ge_8x60k_v2,agilent_sureprint_g3_ge_8x60k,agilent_wholegenome_4x44k_v2,agilent_wholegenome_4x44k_v1,agilent_wholegenome,agilent_gpl6848,agilent_gpl19072,agilent_gpl26966			
+085630	agilent				GPL33023	
+GPL10558	illumina		illumina_humanht_12_v4		GPL10558	
+GPL10904	illumina		illumina_humanht_12_v4		GPL10558	
+GPL6947	illumina		illumina_humanht_12_v3		GPL6947	
+GPL6883	illumina		illumina_humanref_8_v3		GPL6883	
+GPL6884	illumina		illumina_humanwg_6_v3		GPL6884	
+GPL6102	illumina		illumina_humanwg_6_v2		GPL6102	
+GPL6104	illumina				GPL6104	
+GPL14951	illumina		illumina_humanht_12_v4		GPL14951	
+GPL13938	illumina		illumina_humanht_12_v4		GPL13938	
+GPL7363	illumina		illumina_humanwg_6_v2		GPL7363	
+GPL13376	illumina		illumina_humanwg_6_v2		GPL13376	
+GPL18405	illumina		illumina_humanref_8_v3		GPL18405	
+GPL10904_symbols	series_matrix				GPL10904	
+GPL21282	series_matrix				GPL21282	
+GPL16699	series_matrix				GPL16699	
+GPL13915	series_matrix				GPL13915	
+GPL16951	series_matrix				GPL16951	
+GPL18943	series_matrix				GPL18943	
+GPL6254	series_matrix				GPL6254	
+GPL22448	series_matrix				GPL22448	
+GPL8444	series_matrix				GPL8444	
+GPL2986	series_matrix				GPL2986	
+GPL15491	series_matrix				GPL15491	
+GPL17272	series_matrix				GPL17272	
+GPL80	series_matrix				GPL80	
+GPL5104	series_matrix				GPL5104	
+GPL6255	series_matrix				GPL6255	
+GPL3307	series_matrix				GPL3307	
+GPL10399	series_matrix				GPL10399	
+GPL28270	series_matrix				GPL28270	
+GPL17586	series_matrix				GPL17586	
+GPL23026	series_matrix				GPL23026	
+GPL23519	series_matrix				GPL23519	
+GPL5175	series_matrix				GPL5175	
+GPL19298	series_matrix				GPL19298	
+GPL14185	series_matrix				GPL14185	
+GPL20844	series_matrix				GPL20844	
+GPL10332	series_matrix				GPL10332	
+GPL16604	series_matrix				GPL16604	
+GPL13693	series_matrix				GPL13693	
+GPL91	series_matrix				GPL91	
+GPL13287	series_matrix				GPL13287	
+GPL7430	series_matrix				GPL7430	
+GPL6106	series_matrix				GPL6106	
+GPL6097	series_matrix				GPL6097	
+GPL26963	series_matrix				GPL26963	
+GPL21047	series_matrix				GPL21047	

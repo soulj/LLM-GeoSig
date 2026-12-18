@@ -1,0 +1,198 @@
+[
+ {
+  "gene_id": "83858",
+  "symbol": "ATAD3B"
+ },
+ {
+  "gene_id": "63976",
+  "symbol": "PRDM16"
+ },
+ {
+  "gene_id": "5192",
+  "symbol": "PEX10"
+ },
+ {
+  "gene_id": "100129534",
+  "symbol": "LOC100129534"
+ },
+ {
+  "gene_id": "6497",
+  "symbol": "SKI"
+ },
+ {
+  "gene_id": "105376672",
+  "symbol": "LINC01345"
+ },
+ {
+  "gene_id": "5195",
+  "symbol": "PEX14"
+ },
+ {
+  "gene_id": "284661",
+  "symbol": "LINC01777"
+ },
+ {
+  "gene_id": "80176",
+  "symbol": "SPSB1"
+ },
+ {
+  "gene_id": "101928626",
+  "symbol": "LOC101928626"
+ },
+ {
+  "gene_id": "390992",
+  "symbol": "HES3"
+ },
+ {
+  "gene_id": "6518",
+  "symbol": "SLC2A5"
+ },
+ {
+  "gene_id": "105376680",
+  "symbol": "LINC02781"
+ },
+ {
+  "gene_id": "2023",
+  "symbol": "ENO1"
+ },
+ {
+  "gene_id": "23207",
+  "symbol": "PLEKHM2"
+ },
+ {
+  "gene_id": "765",
+  "symbol": "CA6"
+ },
+ {
+  "gene_id": "64802",
+  "symbol": "NMNAT1"
+ },
+ {
+  "gene_id": "148870",
+  "symbol": "CCDC27"
+ },
+ {
+  "gene_id": "26038",
+  "symbol": "CHD5"
+ },
+ {
+  "gene_id": "57540",
+  "symbol": "DISP3"
+ },
+ {
+  "gene_id": "55092",
+  "symbol": "TMEM51"
+ },
+ {
+  "gene_id": "254173",
+  "symbol": "TTLL10"
+ },
+ {
+  "gene_id": "54455",
+  "symbol": "FBXO42"
+ },
+ {
+  "gene_id": "8659",
+  "symbol": "ALDH4A1"
+ },
+ {
+  "gene_id": "473",
+  "symbol": "RERE"
+ },
+ {
+  "gene_id": "1185",
+  "symbol": "CLCN6"
+ },
+ {
+  "gene_id": "63036",
+  "symbol": "CELA2A"
+ },
+ {
+  "gene_id": "51032",
+  "symbol": "CELA2B"
+ },
+ {
+  "gene_id": "11079",
+  "symbol": "RER1"
+ },
+ {
+  "gene_id": "55187",
+  "symbol": "VPS13D"
+ },
+ {
+  "gene_id": "3362",
+  "symbol": "HTR6"
+ },
+ {
+  "gene_id": "116362",
+  "symbol": "RBP7"
+ },
+ {
+  "gene_id": "80045",
+  "symbol": "GPR157"
+ },
+ {
+  "gene_id": "9923",
+  "symbol": "ZBTB40"
+ },
+ {
+  "gene_id": "100505975",
+  "symbol": "ENO1-AS1"
+ },
+ {
+  "gene_id": "261734",
+  "symbol": "NPHP4"
+ },
+ {
+  "gene_id": "25932",
+  "symbol": "CLIC4"
+ },
+ {
+  "gene_id": "26099",
+  "symbol": "SZRD1"
+ },
+ {
+  "gene_id": "149420",
+  "symbol": "PDIK1L"
+ },
+ {
+  "gene_id": "55707",
+  "symbol": "NECAP2"
+ },
+ {
+  "gene_id": "105378614",
+  "symbol": "MICOS10-DT"
+ },
+ {
+  "gene_id": "7805",
+  "symbol": "LAPTM5"
+ },
+ {
+  "gene_id": "7780",
+  "symbol": "SLC30A2"
+ },
+ {
+  "gene_id": "65979",
+  "symbol": "PHACTR4"
+ },
+ {
+  "gene_id": "10256",
+  "symbol": "CNKSR1"
+ },
+ {
+  "gene_id": "79927",
+  "symbol": "FAM110D"
+ },
+ {
+  "gene_id": "23463",
+  "symbol": "ICMT"
+ },
+ {
+  "gene_id": "101929406",
+  "symbol": "LINC01648"
+ },
+ {
+  "gene_id": "999999999",
+  "symbol": "PRDM16-AS1"
+ }
+]

@@ -1,0 +1,21 @@
+gsm	text
+GSM2777887	RWPE-1 control_rep1
+GSM2777887	RWPE-1 cells
+GSM2777887	cell line: RWPE-1
+GSM2777887	transfection: scrambled oligomer
+GSM2777887	200544710066_A
+GSM2777888	RWPE-1 control_rep2
+GSM2777888	RWPE-1 cells
+GSM2777888	cell line: RWPE-1
+GSM2777888	transfection: scrambled oligomer
+GSM2777888	200544710066_B
+GSM2777889	RWPE-1 control_rep3
+GSM2777889	RWPE-1 cells
+GSM2777889	cell line: RWPE-1
+GSM2777889	transfection: scrambled oligomer
+GSM2777889	200544710066_C
+GSM2777890	RWPE-1 MIR205HG knockdown_rep1
+GSM2777890	RWPE-1 cells
+GSM2777890	cell line: RWPE-1
+GSM2777890	transfection: antisense gapmer directed against an exon-exon junction of MIR205HG transcript
+GSM2777890	200544710066_D

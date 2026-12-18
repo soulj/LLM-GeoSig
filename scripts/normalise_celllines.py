@@ -1,23 +1,9 @@
 #!/usr/bin/env python
 """
-Normalise free-text `cell_line` values in the gene-normalised TSVs to EFO IDs.
+Normalise free-text `cell_line` values to EFO/Cellosaurus IDs with text2term.
 
-Stage 1 of a two-stage step. This script is the offline, text2term-only stage,
-confirm_celllines.py the optional local-LLM stage:
-
-  1. An exact (normalised) synonym match against the *cell-relevant* branches is
-     accepted first -- highest precision, and immune to text2term's tendency to
-     score a wrong branch (protein/disease) at ~1.0 (e.g. "PC9" -> PCSK9).
-  2. Otherwise the fuzzy mapper runs, restricted to those branches, and its
-     candidates are filtered to real cell lines / cell types / tissues.
-  3. High-confidence matches (score >= --min-score) are auto-accepted. Lower or
-     ambiguous terms are left "pending_llm" with their top-k kind-labelled
-     candidates in `_cellline_candidates.json` for the confirmation stage.
-
-Matching covers EFO (cell lines + Cell Ontology cell types + UBERON/BTO tissues)
-and, when cached, Cellosaurus (CVCL) for cell lines EFO does not carry.
-
-Adds these columns to every output TSV:
+Exact synonyms are tried first, then the fuzzy mapper. Weak matches are left
+"pending_llm" for confirm_celllines.py. Adds these columns:
     cell_line_efo_id      - ontology CURIE (e.g. EFO:0001086, CVCL_1560, CL:0000084)
     cell_line_efo_label   - the matched ontology term label
     cell_line_efo_kind    - cell_line | cell_type | tissue (blank if unmapped)
@@ -26,7 +12,6 @@ Adds these columns to every output TSV:
 """
 import argparse
 import glob
-import json
 import sys
 from pathlib import Path
 
@@ -35,8 +20,11 @@ import text2term
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cellline_ontology as co
+from checkpoint import Checkpoint
 
 CANDIDATES_FILE = "_cellline_candidates.json"
+LOG_FILE = "cellline_normalization_log.tsv"
+TERMS_STATE = "_stage1_terms.json"
 
 
 def _build_mapper_lookup():
@@ -75,6 +63,10 @@ def parse_args():
     p.add_argument("--use-cache", default="yes", choices=["yes", "no"])
     p.add_argument("--cache-folder", default=".cache",
                    help="Folder holding the cached ontologies (see build_efo_cache.py)")
+    p.add_argument("--checkpoint-dir", default="",
+                   help="Persistent dir for incremental output + restart state. "
+                        "Finished TSVs appear there as they are written and are "
+                        "reused on a re-run; empty disables checkpointing.")
     return p.parse_args()
 
 
@@ -141,12 +133,7 @@ def main():
     args = parse_args()
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    acronyms = [a.strip() for a in args.ontologies.split(",") if a.strip()]
-    print(f"Loading cell-relevant index from {acronyms} ...")
-    idx = co.load_index(args.cache_folder, acronyms)
-    print(f"  {len(idx.allowed_curies)} cell-relevant terms indexed "
-          f"({len(idx.exact)} exact keys)")
+    ckpt = Checkpoint(args.checkpoint_dir, out_dir)
 
     tsv_files = sorted(glob.glob(str(Path(args.input_dir) / "*.tsv")))
     print(f"Found {len(tsv_files)} TSV files in {args.input_dir}")
@@ -165,12 +152,67 @@ def main():
                 unique_terms.add(v)
 
     terms = sorted(unique_terms)
-    print(f"Mapping {len(terms)} distinct '{args.column}' values "
-          f"(exact-first, then mapper={args.mapper} auto-accept>={args.min_score}) ...")
 
-    # 1. exact-synonym pass (precise, wrong-branch immune). Missing-value markers
-    #    ("NA", "control", ...) are dropped outright so they can't fuzzy-match.
-    resolved = {}          # term -> (curie, label, kind, score, method)
+    # Only terms not mapped by an earlier run go through text2term
+    state = ckpt.read_json(TERMS_STATE, default={}) or {}
+    resolved = {t: tuple(v) for t, v in (state.get("resolved") or {}).items()}
+    pending = {t: v for t, v in (state.get("pending") or {}).items() if t in unique_terms}
+    todo = [t for t in terms if t not in resolved]
+    if resolved:
+        print(f"↺ Resuming: {len(resolved)} of {len(terms)} distinct terms already mapped "
+              f"in {args.checkpoint_dir}")
+
+    if todo:
+        acronyms = [a.strip() for a in args.ontologies.split(",") if a.strip()]
+        print(f"Loading cell-relevant index from {acronyms} ...")
+        idx = co.load_index(args.cache_folder, acronyms)
+        print(f"  {len(idx.allowed_curies)} cell-relevant terms indexed "
+              f"({len(idx.exact)} exact keys)")
+        print(f"Mapping {len(todo)} distinct '{args.column}' values "
+              f"(exact-first, then mapper={args.mapper} auto-accept>={args.min_score}) ...")
+        _map_terms(todo, acronyms, args, idx, resolved, pending)
+        ckpt.write_json({"resolved": {t: list(v) for t, v in resolved.items()},
+                         "pending": pending}, TERMS_STATE)
+    else:
+        print("Nothing left to map; reusing checkpointed term decisions.")
+
+    def _get(term, i, default=""):
+        return resolved.get(term, ("", "", "", None, "unmapped"))[i] if term else default
+
+    n_written = n_skipped = 0
+    for f, df in frames.items():
+        name = Path(f).name
+        # A TSV finished by an earlier run is copied back
+        if ckpt.restore(name):
+            n_skipped += 1
+            continue
+        col = _col(df, args.column)
+        if col is not None:
+            keys = df[col].fillna("").map(str.strip)
+            df["cell_line_efo_id"] = keys.map(lambda k: _get(k, 0))
+            df["cell_line_efo_label"] = keys.map(lambda k: _get(k, 1))
+            df["cell_line_efo_kind"] = keys.map(lambda k: _get(k, 2))
+            df["cell_line_map_score"] = keys.map(lambda k: _get(k, 3, None))
+            df["cell_line_map_method"] = keys.map(lambda k: _get(k, 4, "unmapped") if k else "unmapped")
+        ckpt.emit_df(df, name, sep="\t", index=False)
+        n_written += 1
+        print(f"✓ Wrote {name}")
+    if n_skipped:
+        print(f"↺ Reused {n_skipped} TSV(s) already checkpointed; wrote {n_written}")
+
+    ckpt.emit_json(pending, CANDIDATES_FILE)
+
+    log_rows = [{"source_term": t, "efo_id": resolved[t][0], "efo_label": resolved[t][1],
+                 "kind": resolved[t][2], "score": resolved[t][3], "method": resolved[t][4]}
+                for t in terms]
+    ckpt.emit_df(pd.DataFrame(log_rows), LOG_FILE, sep="\t", index=False)
+    print(f"\n✓ Stage 1 complete! {len(pending)} term(s) -> {CANDIDATES_FILE} for LLM confirmation.")
+    print(f"✓ Mapping log: {out_dir / LOG_FILE}")
+
+
+def _map_terms(terms, acronyms, args, idx, resolved, pending):
+    """Map `terms`, adding decisions to `resolved` and LLM candidates to `pending`."""
+    # Exact pass. Missing-value markers are dropped so they can't fuzzy-match.
     remaining = []
     provisional = {}       # term -> short CVCL-only exact hit, deferred to the LLM
     for t in terms:
@@ -187,23 +229,20 @@ def main():
         else:
             remaining.append(t)
 
-    # 2. fuzzy pass over what's left, restricted + kind-filtered
+    # Fuzzy pass over the rest
     candidates = fuzzy_candidates(remaining, acronyms, args, idx)
 
     method_tag = f"text2term_{args.mapper}"
-    pending = {}
-    n_exact = len(resolved)
+    n_exact = len(terms) - len(remaining)
     n_auto = n_pending = n_unmapped = 0
     for t in remaining:
         cand = candidates.get(t, [])
-        # seed a deferred short-CVCL exact hit as the top candidate for the LLM
+        # A deferred short CVCL exact hit becomes the LLM's top candidate
         if t in provisional:
             h = provisional[t]
             cand = [(h[0], h[1], h[2], 1.0)] + [c for c in cand if c[0] != h[0]]
         top = cand[0] if cand else None
-        # auto-accept a strong fuzzy hit, but: never auto-accept a deferred short
-        # abbreviation, and never let a malignant phrase with no specifically-named
-        # line auto-accept a benign cell type/tissue or a generic grouping node.
+        # Never auto-accept a deferred abbreviation or a malignant phrase onto a benign term
         if t not in provisional and top and top[3] >= args.min_score and not (
                 co.is_malignant(t) and not idx.is_precise_for_malignant(top[0], top[2])):
             resolved[t] = (top[0], top[1], top[2], top[3], method_tag)
@@ -219,34 +258,6 @@ def main():
 
     print(f"✓ exact {n_exact}, fuzzy-auto {n_auto}, pending LLM {n_pending}, "
           f"unmapped {n_unmapped} (of {len(terms)} distinct)")
-
-    def _get(term, i, default=""):
-        return resolved.get(term, ("", "", "", None, "unmapped"))[i] if term else default
-
-    for f, df in frames.items():
-        col = _col(df, args.column)
-        if col is None:
-            df.to_csv(out_dir / Path(f).name, sep="\t", index=False)
-            continue
-        keys = df[col].fillna("").map(str.strip)
-        df["cell_line_efo_id"] = keys.map(lambda k: _get(k, 0))
-        df["cell_line_efo_label"] = keys.map(lambda k: _get(k, 1))
-        df["cell_line_efo_kind"] = keys.map(lambda k: _get(k, 2))
-        df["cell_line_map_score"] = keys.map(lambda k: _get(k, 3, None))
-        df["cell_line_map_method"] = keys.map(lambda k: _get(k, 4, "unmapped") if k else "unmapped")
-        df.to_csv(out_dir / Path(f).name, sep="\t", index=False)
-        print(f"✓ Wrote {Path(f).name}")
-
-    with open(out_dir / CANDIDATES_FILE, "w", encoding="utf-8") as fh:
-        json.dump(pending, fh, indent=2)
-
-    log_rows = [{"source_term": t, "efo_id": resolved[t][0], "efo_label": resolved[t][1],
-                 "kind": resolved[t][2], "score": resolved[t][3], "method": resolved[t][4]}
-                for t in terms]
-    log_path = out_dir / "cellline_normalization_log.tsv"
-    pd.DataFrame(log_rows).to_csv(log_path, sep="\t", index=False)
-    print(f"\n✓ Stage 1 complete! {n_pending} term(s) -> {CANDIDATES_FILE} for LLM confirmation.")
-    print(f"✓ Mapping log: {log_path}")
 
 
 if __name__ == "__main__":

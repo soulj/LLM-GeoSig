@@ -9,7 +9,7 @@ def build_dataset(metadata_dir, output_name, training, system_prompt_file, user_
     if ground_truth_file is not None:
         rnaseq_df = pd.read_csv(ground_truth_file, sep="\t")
 
-        # Filter out rows with explict no valid group
+        # Filter out rows with explicit no valid group
         rnaseq_df = rnaseq_df[rnaseq_df["controlSamples"] != "no group"]
 
         for gse_id, group_df in rnaseq_df.groupby("accession"):

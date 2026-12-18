@@ -1,19 +1,8 @@
 #!/usr/bin/env python
 """
-Cache the ontologies used for offline cell-line normalisation.
+Cache EFO and Cellosaurus under ./cache/<ACRONYM> for offline cell-line normalisation.
 
-Two ontologies are cached side by side under ./cache/<ACRONYM>:
-
-  * EFO  - Experimental Factor Ontology. Imports the immortalised cell lines it
-           knows about, the Cell Ontology / CL (primary cell types) and UBERON
-           (tissues), covering most of the `cell_line` column.
-  * CVCL - Cellosaurus. The authoritative cell-line resource, carrying the many
-           specific lines EFO does not. Cellosaurus ships only as OBO, which
-           owlready2/text2term cannot read, so we convert it to OWL with ROBOT
-           first (ROBOT + a JRE are baked into the text2term container).
-
-Run this ONCE (needs internet). The NORMALISE_CELLLINES step then stages and
-reuses the ./cache directory fully offline.
+Cellosaurus ships only as OBO, which text2term cannot read, so it is converted to OWL with ROBOT.
 """
 import argparse
 import shutil

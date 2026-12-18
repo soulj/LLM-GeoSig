@@ -21,7 +21,6 @@ class GeneDatabase:
         """Fetch all human gene symbols from NCBI Gene."""
         print("Fetching human gene list from NCBI...")
 
-        # Search for all human genes
         search_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
         params = {
             "db": "gene",
@@ -61,7 +60,6 @@ class GeneDatabase:
                     if gene_id in data['result']:
                         gene_data = data['result'][gene_id]
 
-                        # Extract relevant fields
                         ensembl_id = gene_data.get("otherdbs", {}).get("Ensembl", "")
                         symbol = gene_data.get('name', '')
                         description = gene_data.get('description', '')
@@ -69,7 +67,6 @@ class GeneDatabase:
                         other_aliases = gene_data.get('otheraliases', '').split(', ') if gene_data.get('otheraliases') else []
                         other_designations = gene_data.get('otherdesignations', '').split('|') if gene_data.get('otherdesignations') else []
 
-                        # Combine all synonyms
                         synonyms = list(set(other_aliases + other_designations))
                         synonyms = [s.strip() for s in synonyms if s.strip() and s.strip() != symbol]
 
@@ -80,7 +77,7 @@ class GeneDatabase:
                             "description": description,
                             "summary": summary,
                             "synonyms": synonyms,
-                            "search_text": self._create_search_text(symbol, description, summary, synonyms)  # or rename to synonym_text
+                            "search_text": self._create_search_text(symbol, description, summary, synonyms)
                         })
                 time.sleep(0.1)  # Rate limiting
 
@@ -100,17 +97,14 @@ class GeneDatabase:
         """Save gene database and FAISS index."""
         print("Saving gene database...")
 
-        # Save gene data
         gene_file = self.output_dir / "genes.json"
         with open(gene_file, 'w', encoding='utf-8') as f:
             json.dump(self.genes, f, indent=2)
 
-        # Save as pickle for faster loading
         pickle_file = self.output_dir / "genes.pkl"
         with open(pickle_file, 'wb') as f:
             pickle.dump(self.genes, f)
 
-        # Create symbol lookup dictionary
         symbol_lookup = {}
         for gene in self.genes:
             symbol = gene['symbol'].upper()

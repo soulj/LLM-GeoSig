@@ -36,29 +36,19 @@ for acc in $accessions; do
   LOCAL_GZ="${OUTPUT_DIR}/${GZ_FILENAME}"
   LOCAL_TSV="${OUTPUT_DIR}/${TSV_FILENAME}"
 
-  # 1. Check local working directory (in case of task retries)
+  # Left by an earlier attempt of this task
   if [[ -f "$LOCAL_GZ" ]] || [[ -f "$LOCAL_TSV" ]]; then
     echo "  -> Already exists locally, skipping"
     continue
   fi
 
-  # 2. Check global cache
-  if [[ -n "$GLOBAL_CACHE" ]]; then
-    if [[ -f "${GLOBAL_CACHE}/${GZ_FILENAME}" ]]; then
-      echo "  -> Found .gz in global cache, copying..."
-      cp "${GLOBAL_CACHE}/${GZ_FILENAME}" "$LOCAL_GZ"
-      continue
-    elif [[ -f "${GLOBAL_CACHE}/${TSV_FILENAME}" ]]; then
-      echo "  -> Found .tsv in global cache, copying..."
-      cp "${GLOBAL_CACHE}/${TSV_FILENAME}" "$LOCAL_TSV"
-      continue
-    fi
+  if [[ -n "$GLOBAL_CACHE" ]] && [[ -f "${GLOBAL_CACHE}/${GZ_FILENAME}" || -f "${GLOBAL_CACHE}/${TSV_FILENAME}" ]]; then
+    echo "  -> Already in cache, skipping"
+    continue
   fi
 
-  # 3. Download if not found in cache
   URL="https://www.ncbi.nlm.nih.gov/geo/download/?type=rnaseq_counts&acc=${acc}&format=file&file=${GZ_FILENAME}"
 
-  # Existence check
   if wget --spider -q "$URL"; then
     echo "  -> Downloading"
     wget -q -O "$LOCAL_GZ" "$URL"
@@ -67,7 +57,6 @@ for acc in $accessions; do
     continue
   fi
 
-  # Validation
   if [[ ! -s "$LOCAL_GZ" ]]; then
     echo "  -> Empty file, removing"
     rm -f "$LOCAL_GZ"

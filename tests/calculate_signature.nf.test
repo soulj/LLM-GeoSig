@@ -14,8 +14,37 @@ nextflow_process {
                 """
                 input[0] = [
                     "GSE56882_mock_metadata",
+                    "geo_counts",
+                    "counts",
                     file("${projectDir}/tests/data/mock_metadata.txt"),
-                    file("${projectDir}/tests/data/mock_counts")
+                    file("${projectDir}/tests/data/mock_counts/mock_raw_counts_GRCh38.p13_NCBI.tsv")
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.results.size() > 0 }
+            )
+        }
+    }
+
+    test("Should calculate signature from log2 array expression") {
+
+        when {
+            params {
+                results_dir = "tests/results"
+            }
+            process {
+                """
+                input[0] = [
+                    "GSE56882_mock_metadata",
+                    "geo_array",
+                    "logexpr",
+                    file("${projectDir}/tests/data/mock_metadata.txt"),
+                    file("${projectDir}/tests/data/mock_array/mock_array.tsv")
                 ]
                 """
             }

@@ -1,0 +1,5 @@
+cell_line	pert_type	perturbed_gene	normalized_gene	normalization_method	normalization_reasoning	control	case
+H1299	KD	GENE1	GENE1	direct	reason1	GSM1,GSM2	GSM3,GSM4
+A549	OE	GENE2	GENE2	direct	reason2	GSM5	GSM6
+H1299	KD	GENE1	GENE1	direct	reason1	GSM1,GSM2	GSM3,GSM4
+MCF7	KD	GENE3	GENE3	direct	reason3	GSM7	GSM8
